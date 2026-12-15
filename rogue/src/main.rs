@@ -1,4 +1,3 @@
-mod test;
 // use ratatui::crossterm::event;
 mod app;
 fn main() -> std::io::Result<()> {
