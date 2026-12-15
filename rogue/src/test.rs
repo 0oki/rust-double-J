@@ -24,7 +24,7 @@ pub fn _draw(frame: &mut Frame) {
     frame.render_widget("Press any key to quit", footer);
 }
 
-pub fn draw_color(frame: &mut Frame) {
+pub fn _draw_color(frame: &mut Frame) {
     let text = vec![
     Line::from(vec![
     Span::raw("Status: "),

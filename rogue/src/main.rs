@@ -1,8 +1,9 @@
 mod test;
-use ratatui::crossterm::event;
+// use ratatui::crossterm::event;
+mod app;
 fn main() -> std::io::Result<()> {
     // Run TUI app
-    ratatui::run(|terminal| {
+    /*ratatui::run(|terminal| {
         loop {
         // Draw text
         terminal.draw(test::draw_color)?;
@@ -11,7 +12,9 @@ fn main() -> std::io::Result<()> {
         break Ok(());
     }
     }
-    })
+    }) */
+
+   ratatui::run(|terminal| app::App::default().run(terminal))
 }
 
 
