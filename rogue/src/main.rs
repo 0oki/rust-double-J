@@ -1,5 +1,6 @@
 // use ratatui::crossterm::event;
 mod app;
+mod map;
 fn main() -> std::io::Result<()> {
     // Run TUI app
     /*ratatui::run(|terminal| {
@@ -13,7 +14,7 @@ fn main() -> std::io::Result<()> {
     }
     }) */
 
-   ratatui::run(|terminal| app::App::default().run(terminal))
+   ratatui::run(|terminal| app::App::new().run(terminal))
 }
 
 

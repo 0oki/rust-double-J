@@ -5,12 +5,12 @@ use ratatui::widgets::{Block, Paragraph, Wrap};
 use ratatui::DefaultTerminal;
 use ratatui::crossterm::event::{self, KeyCode};
 use ratatui::layout::{Constraint, Layout};
+use crate::map::{Map, generate_map};
 
-
-#[derive(Default)]
 pub struct App {
     state: i16,
     exit: bool,
+    map: Map,
 }
 
 
@@ -18,14 +18,26 @@ pub struct App {
 impl App {
 
     pub fn run(&mut self, terminal: &mut DefaultTerminal) -> std::io::Result<()> {
-        self.state = 0; // Default state
         while !self.exit {
         terminal.draw(|frame| self.draw(frame))?;
         if let Some(key) = event::read()?.as_key_press_event() {
-        self.handle_key(key.code);
+            self.handle_key(key.code);
         }
         }
         Ok(())
+    }
+
+    pub fn new() -> Self {
+
+        let map = generate_map();
+
+        Self {
+            state: 0,
+            exit: false,
+            map:map,
+            
+        }
+
     }
 
     fn draw(&mut self, frame: &mut Frame) {
@@ -78,7 +90,11 @@ impl App {
         ]).areas(frame.area());
 
         frame.render_widget(Block::bordered(), header);
-        frame.render_widget(Block::bordered(), body);
+
+        let paragraph = Paragraph::new(self.map.render_text())
+            .block(Block::bordered().title("Map"));
+        frame.render_widget(paragraph, body);
+
         frame.render_widget(Block::bordered().title("Status. Press x to exit."), footer);
     }
 
@@ -96,4 +112,5 @@ impl App {
         .wrap(Wrap { trim: true });
         frame.render_widget(paragraph, frame.area());
     }
+
 }
