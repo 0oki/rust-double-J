@@ -13,8 +13,6 @@ pub struct App {
     map: Map,
 }
 
-
-
 impl App {
 
     pub fn run(&mut self, terminal: &mut DefaultTerminal) -> std::io::Result<()> {
