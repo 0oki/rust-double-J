@@ -7,13 +7,17 @@ enum Effect {
     Fire, Cold, Poison, Aura,
 }
 
+enum Class {
+    Player, Cockroach, Rat, Dust_cloud, Picheur, Straaleur, Bencheur, Marie_christine, Squeleton, Kataphile, Gardien, Maid, 
+}
+
 struct Object {
     name: String,
     weapon_type: Weapon,
-    range: u16,
-    damage: u16,
-    crit_chance: u8,
-    price: u32,
+    range: usize,
+    damage: usize,
+    crit_chance: usize,
+    price: usize,
     effects: Vec<Effects>, //effets appliqués par l'objet sur sa cible
 }
 
@@ -26,19 +30,19 @@ impl Object {
         &self.weapon_type
     }
 
-    pub fn range(&self) -> u16 {
+    pub fn range(&self) -> usize {
         self.range
     }
 
-    pub fn damage(&self) -> u16 {
+    pub fn damage(&self) -> usize {
         self.damage
     }
 
-    pub fn crit_chance(&self) -> u8 {
+    pub fn crit_chance(&self) -> usize {
         self.crit_chance
     }
 
-    pub fn price(&self) -> u32 {
+    pub fn price(&self) -> usize {
         self.price
     }
 
@@ -47,17 +51,13 @@ impl Object {
     }
 }
 
-enum Class {
-    Player, Cockroach, Rat, Dust_cloud, Picheur, Straaleur, Bencheur, Marie_christine, Squeleton, Kataphile, Gardien, Maid, 
-}
-
 struct Entity {
-    x: u16,
-    y: u16,
-    defence: u16,
-    base_damage: u16, //dégats qui seraient donnés si la cible était sans défence
+    x: usize,
+    y: usize,
+    defence: usize,
+    base_damage: usize, //dégats qui seraient donnés si la cible était sans défence
     effects: Vec<Effect>,
-    health: u16,
+    health: usize,
     class: Class,
 
     //uniquement pour le joueur
@@ -69,19 +69,19 @@ struct Entity {
 }
 
 impl Entity {
-    pub fn x(&self) -> u16 {
+    pub fn x(&self) -> usize {
         self.x
     }
 
-    pub fn y(&self) -> u16 {
+    pub fn y(&self) -> usize {
         self.y
     }
 
-    pub fn defence(&self) -> u16 {
+    pub fn defence(&self) -> usize {
         self.defence
     }
 
-    pub fn base_damage(&self) -> u16 {
+    pub fn base_damage(&self) -> usize {
         self.base_damage
     }
 
@@ -89,7 +89,7 @@ impl Entity {
         &self.effects
     }
 
-    pub fn health(&self) -> u16 {
+    pub fn health(&self) -> usize {
         self.health
     }
 
