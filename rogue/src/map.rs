@@ -1,3 +1,8 @@
+use std::num::FpCategory::Infinite;
+
+use rand::seq::IndexedRandom;
+use ratatui::crossterm::style::Color::AnsiValue;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 
 /// Tuile basique pour la carte. Elle possède des traits qui permettent de faire des copies et des comparaisons.
@@ -9,6 +14,7 @@ pub enum Tile {
     Corridor,
     Door,
     StairCase,
+    Entity,
 }
 
 pub struct Map {
@@ -24,6 +30,26 @@ pub struct Room {
     height: usize,
 }
 
+pub struct Sector {
+    col: usize,
+    row: usize,
+    width: usize,
+    height: usize,
+    room: Option<Room>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Connection {
+    from: usize,
+    to: usize,
+    weight: usize,
+}
+
+pub struct UnionFind {
+    parent: Vec<usize>,
+    size: Vec<usize>,
+}
+
 impl Tile {
     pub fn to_char(&self) -> char {
         match self {
@@ -34,6 +60,7 @@ impl Tile {
             Tile::Corridor => '#',
             Tile::Door => '+',
             Tile::StairCase => '%',
+            Tile::Entity => 'e',
         }
     }
 }
@@ -117,6 +144,85 @@ impl Room {
 
 }
 
+impl Sector {
+
+    pub fn x(&self) -> usize {
+        self.col * self.width
+    }
+
+    pub fn y(&self) -> usize {
+        self.row * self.height
+    }
+
+    /// Calcule un point de jonction lorsque le secteur ne contient pas de salle
+    pub fn junction_position(&self) -> (usize, usize) {
+        (self.x() + (self.width - 1) / 2, self.y() + (self.height - 1) / 2)
+    }
+
+    pub fn neighbor_indices(&self, nb_cols: usize, nb_rows: usize) -> Vec<usize> {
+        let mut neighbors = Vec::new();
+        let index = self.row * nb_cols + self.col;
+
+        if self.col != 0 {
+            neighbors.push(index - 1)
+        }
+
+        if self.col != nb_cols - 1 {
+            neighbors.push(index + 1)
+        }
+
+        if self.row != 0 {
+            neighbors.push(index - nb_cols)
+        }
+
+        if self.row != nb_rows - 1 {
+            neighbors.push(index + nb_cols)
+        }
+
+        neighbors
+    }
+
+}
+
+impl UnionFind {
+
+    pub fn new(nb_of_elements: usize) -> Self {
+        Self {
+            parent: (0..nb_of_elements).collect(),
+            size: vec![1; nb_of_elements],
+        }
+    }
+
+    pub fn find(&mut self, x: usize) -> usize {
+        
+        if self.parent[x] == x {
+            x
+        }
+
+        else {
+            let root = self.find(self.parent[x]);
+            self.parent[x] = root;
+            root
+        }
+    }
+
+    pub fn union(&mut self, a: usize, b: usize) -> bool {
+        let root_a = self.find(a);
+        let root_b = self.find(b);
+
+        if root_a == root_b {
+            false
+        }
+
+        else {
+            let max_root = if self.size[root_a] >= self.size[root_b] {root_a} else {root_b};
+            let min_root = if root_a == max_root {root_b} else {root_a};
+            self.parent[min_root] = max_root;
+            self.size[max_root] += self.size[min_root];
+            true
+        }
+    }
+}
 pub fn create_room(map: &mut Map, room: &Room) {
 
     for y in room.y..room.y + room.height {
@@ -232,6 +338,132 @@ pub fn generate_room_parameters(min_width: usize, max_width: usize, min_height: 
     (rand::random_range(min_width..=max_width), rand::random_range(min_height..=max_height))
 }
 
+/// Génère des dimensions aléatoires pour la grille. On définit des dimensions minimale et maximale.
+pub fn grid_dimensions(min_length: usize, max_length: usize, min_total_length: usize, max_total_length: usize) -> (usize, usize) {
+    loop {
+        let (col, row) = (rand::random_range(min_length..=max_length), rand::random_range(min_length..=max_length));
+        let total = col * row;
+
+        if (min_total_length..=max_total_length).contains(&total) {
+            return (col, row)
+        }
+    }
+}
+
+pub fn generate_sectors(nb_cols: usize, nb_rows: usize, sector_width: usize, sector_height: usize) -> Vec<Sector> {
+
+    let mut sectors = Vec::with_capacity(nb_cols * nb_rows);
+
+    for i in 0..nb_rows {
+        for j in 0..nb_cols {
+            sectors.push(Sector{col: j, row: i, width: sector_width, height: sector_height, room: None})
+        }
+    }
+
+    assign_rooms(&mut sectors);
+
+    sectors
+}
+
+pub fn assign_rooms(sectors: &mut [Sector]) {
+
+    sectors.iter_mut().for_each(|sector| sector.room = None); // On remet tous les secteurs sans salle.
+
+    let min_rooms = (sectors.len() * 3 + 4) / 5; //+4 pour arrondir vers le haut
+    let room_count = rand::random_range(min_rooms..=sectors.len());
+    let indices: Vec<usize> = (0..sectors.len()).collect();
+
+    let mut rng = rand::rng();
+    let choice: Vec<usize> = indices.sample(&mut rng, room_count).copied().collect();
+
+    for i in choice {
+        let room = generate_room_in_sector(&sectors[i], 4, 3);
+        sectors[i].room = Some(room);
+    }
+
+}
+
+pub fn generate_room_in_sector(sector: &Sector, min_width: usize, min_height: usize) -> Room {
+
+    // On vérifie que la salle peut bien être générée
+    assert!(sector.width >= min_width + 2);
+    assert!(sector.height >= min_height + 2);
+
+    let (room_width, room_height) = generate_room_parameters(min_width, sector.width - 2, min_height, sector.height - 2);
+    let (x_min, x_max) = (sector.x() + 1, sector.x() + sector.width - room_width - 1);
+    let (y_min, y_max) = (sector.y() + 1, sector.y() + sector.height - room_height - 1);
+
+    let (room_x, room_y) = (rand::random_range(x_min..=x_max), rand::random_range(y_min..=y_max));
+
+    Room{x: room_x, y: room_y, width: room_width, height: room_height}
+}
+
+
+pub fn generate_connections(sectors: &[Sector], nb_cols: usize, nb_rows: usize) -> Vec<Connection> {
+    let mut connections = Vec::new();
+
+    for (index, sector) in sectors.iter().enumerate() {
+        let neighbors = sector.neighbor_indices(nb_cols, nb_rows);
+
+        for neighbor in neighbors {
+            // Pour créer une seule connexion par duo
+            if neighbor > index {
+                connections.push( Connection{from: index, to: neighbor, weight: rand::random_range(1..=1000)})
+            }
+        }
+    }
+        
+    connections
+}
+
+pub fn kruskal(nb_sectors: usize, mut connections: Vec<Connection>) -> Vec<Connection> {
+
+    if nb_sectors <= 1 {
+        return Vec::new()
+    }
+
+    let mut uf = UnionFind::new(nb_sectors);
+    connections.sort_by_key(|connection| connection.weight);
+    let mut tree = Vec::new();
+
+    for connection in connections {
+        if uf.union(connection.from, connection.to) {
+            tree.push(connection)
+        }
+
+        if tree.len() == nb_sectors - 1 {
+            break
+        }
+    }
+
+    tree
+}
+
+pub fn generate_extra_connections(connections: &[Connection], tree: &[Connection], mut extra_count: usize) -> Vec<Connection> {
+    let mut extra_connections_list: Vec<Connection> = Vec::new();
+
+    
+
+    for connection in connections {
+        if !tree.contains(connection) {
+            extra_connections_list.push(*connection)
+        }
+    }
+
+    let extra_count = extra_count.min(extra_connections_list.len());
+
+    let mut rng = rand::rng();
+    let indices: Vec<usize> = (0..extra_connections_list.len()).collect();
+    let choice: Vec<usize> = indices.sample(&mut rng, extra_count).copied().collect();
+
+    let mut extra_connections = Vec::new();
+    for i in choice {
+        extra_connections.push(extra_connections_list[i])
+    }
+
+    extra_connections
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -281,5 +513,135 @@ mod tests {
 
         assert_eq!(result, "   \n . \n");
     }
+
+    #[test]
+    fn test_generate_sectors() {
+        let sectors = generate_sectors(3, 2, 10, 8);
+        
+        
+        assert_eq!(sectors.len(), 6);
+        for i in 0..2 {
+            for j in 0..3 {
+                assert_eq!(sectors[3*i + j].x(), j * 10);
+                assert_eq!(sectors[3*i + j].y(), i * 8);
+            }
+        }
+        
+        let room_sectors_nb = sectors.iter().filter(|sector| sector.room.is_some()).count();
+        assert!(room_sectors_nb * 5 >= 3 * 6);
+        
+    }
+
+    #[test]
+    fn test_generate_room_in_sector() {
+        let sector = &generate_sectors(1, 1, 10, 8)[0];
+        let room = generate_room_in_sector(sector, 4, 3);
+
+        assert!((4..=8).contains(&room.width));
+        assert!((3..=6).contains(&room.height));
+        assert!(room.x >= sector.x() + 1 && room.y >= sector.y() + 1);
+        assert!(room.x <= sector.x() + sector.width - room.width - 1 && room.y <= sector.y() + sector.height - room.height - 1);
+    }
+
+    #[test]
+    fn test_junction_position() {
+        let sectors = generate_sectors(2, 2, 9, 7);
+        let (sector1, sector2) = (&sectors[0], &sectors[3]);
+        let (junction_x1, junction_y1) = sector1.junction_position();
+        let (junction_x2, junction_y2) = sector2.junction_position();
+
+        assert_eq!(junction_x1, 4);
+        assert_eq!(junction_y1, 3);
+        assert_eq!(junction_x2, 13);
+        assert_eq!(junction_y2, 10);
+    }
+
+    #[test]
+    fn test_neighbor_indices() {
+        let sectors = generate_sectors(3, 2, 10, 8);
+        assert_eq!(sectors[1].neighbor_indices(3, 2), vec![0, 2, 4]);
+        assert_eq!(sectors[0].neighbor_indices(3, 2), vec![1, 3]);
+        assert_eq!(sectors[5].neighbor_indices(3, 2), vec![4, 2]);
+    }
+
+    #[test]
+    fn test_generate_connections() {
+        let sectors = generate_sectors(3, 2, 10, 8);
+        let connections = generate_connections(&sectors, 3, 2);
+
+        assert_eq!(connections.len(), 7);
+        assert!(connections.iter().all(|c| c.from != c.to));
+    }
+
+    #[test]
+    fn test_union_find() {
+        let mut uf = UnionFind::new(5);
+
+        assert!(uf.union(0, 1));
+        assert!(uf.union(1, 2));
+
+        // 0 et 2 sont déjà connectés.
+        assert!(!uf.union(0, 2));
+
+        assert!(uf.union(3, 4));
+
+        // Les groupes {0, 1, 2} et {3, 4} sont encore distincts.
+        assert!(uf.union(2, 3));
+
+        assert_eq!(uf.find(0), uf.find(4));
+    }
+
+    #[test]
+    fn test_kruskal() {
+
+        let sectors = generate_sectors(3, 2, 10, 8);
+        let connections = generate_connections(&sectors, 3, 2);
+
+        
+        // Vérification du nombre de connexions
+        let tree = kruskal(sectors.len(), connections.clone());
+    
+        assert_eq!(tree.len(), 5);
+
+        // Vérification des propriétés du groupe
+        let mut uf = UnionFind::new(sectors.len());
+        
+        for connection in &tree {
+            // On vérifie qu'il n'y a pas de cycles
+            assert!(uf.union(connection.from, connection.to));
+        }
+
+        let root = uf.find(0);
+
+        for i in 1..sectors.len() {
+            // On vérifie que tout le monde est relié (même racine pour tout le monde)
+            assert_eq!(uf.find(i), root); 
+        }
+        
+    }
+
+    #[test]
+    fn test_generate_extra_connections() {
+        let sectors = generate_sectors(3, 2, 10, 8);
+        let connections = generate_connections(&sectors, 3, 2);
+
+        let tree = kruskal(sectors.len(), connections.clone());
+        let extra_connections = generate_extra_connections(&connections, &tree, 1);
+
+        assert_eq!(extra_connections.len(), 1);
+        assert_eq!(tree.len() + extra_connections.len(), 6);
+
+        // On s'assure que les extrémités de la connexion supplémentaire sont effectivement déjà reliées.
+        let mut uf = UnionFind::new(sectors.len());
+
+        for connection in &tree {
+            assert!(uf.union(connection.from, connection.to));
+        }
+
+        assert!(!uf.union(
+            extra_connections[0].from,
+            extra_connections[0].to
+        ));
+            }
 
 }
