@@ -1,3 +1,7 @@
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+
+use crate::map::Map
+use crate::map::Tile
 
 enum Weapon_type {
     Sword, Spear, Whip, Wand, Bow, Fist, Book,
@@ -21,7 +25,7 @@ struct Weapon {
     range: usize,
     // zone:  implémenter des dégats de zone pour le fouet par exemple?
     damage: usize,
-    crit_chance: usize,
+    crit_chance: float32,
     price: usize,
     effects: Vec<Effects>, //effets appliqués par l'objet sur sa cible
 }
@@ -43,7 +47,7 @@ impl Weapon {
         self.damage
     }
 
-    pub fn crit_chance(&self) -> usize {
+    pub fn crit_chance(&self) -> float32 {
         self.crit_chance
     }
 
@@ -88,9 +92,29 @@ impl Armor{
     }
 }
 
+impl Armor{
+    pub fn new (name: String, armor_type: Armor_type, defence: usize, effects: Vec<Effect>, price: usize) -> self {
+        self {
+            name, armor_type, defence, effects, price
+        }
+    }
+
+    pub fn new_naked (armor_type: Armor_type) -> self {
+        self {
+            "Naked".to_string(), armor_type, 0, Vec::new(), 0
+        }
+    }
+
+    pub fn naked_set () -> [self, 6]{
+        [new_naked(Helmet), new_naked(Chestplate), new_naked(Pants), new_naked(Boots), new_naked(Amulet), new_naked(Ring)]
+    }
+}
+
 struct Entity {
     x: usize,
     y: usize,
+    alive : bool,
+    max_health : usize,
     defence: usize, //défence de base plus celle de l'armure
     damage: usize, //dégats de base plus ceux de l'arme active
     effects: Vec<Effect>,
@@ -100,6 +124,7 @@ struct Entity {
     wore_armor: [Armor, 6]
     health: usize,
     class: Class,
+    on_tile : Tile,
 
     //uniquement pour le joueur
     name: Option<String>,
@@ -109,6 +134,7 @@ struct Entity {
     is_coward: Option<bool>,
 }
 
+//getteurs
 impl Entity {
     pub fn x(&self) -> usize {
         self.x
@@ -116,6 +142,14 @@ impl Entity {
 
     pub fn y(&self) -> usize {
         self.y
+    }
+
+    pub fn alive(&self) -> bool {
+        self.alive
+    }
+
+    pub fn max_health(&self) -> usize {
+        self.max_health
     }
 
     pub fn defence(&self) -> usize {
@@ -154,6 +188,10 @@ impl Entity {
         &self.class
     }
 
+    pub fn on_tile(&self) -> &Tile {
+        &self.Tile
+    }
+
     pub fn name(&self) -> Option<&str> {
         self.name.as_deref() //transforme Option<str> en Option<&str>
     }
@@ -167,7 +205,96 @@ impl Entity {
     }
 }
 
+//methodes
+impl Entity {
 
+    pub fn new (x : usize, y:usize, max_health: usize , defence: usize , class: Class, name: Option<String>, is_friendly: Option<bool>,
+     is_coward: Option<bool>) -> self {
+    //defence et damage seront les stats de base de l'entité
+        self {
+            x: x,
+            y: y,
+            alive: True,
+            max_health : max_health,
+            defence: defence,
+            damage: damage,
+            effects: Vec::new(),
+            weapon_inventory: Vec::new(),
+            armor_inventory: Vec::new(),
+            held_weapon: Fist,
+            wore_armor: Armor::new_naked()
+            health: max_health,
+            class: class,
+            on_tile : RoomFloor,
+
+            //uniquement pour le joueur
+            name: name,
+
+            //uniquement pour les npc
+            is_friendly: is_friendly,
+            is_coward: is_coward,
+        }
+    }
+
+    pub fn move_up (&mut self, map : &mut Vec<Vec<Tile>>) {
+        if map.tile_at(self.x , self.y - 1) = Some(RoomFloor) {
+            map[self.x][self.y] = self.on_tile;
+            self.y = self.y - 1 ;
+            self.on_tile = map[self.x][self.y] ;
+            map[self.x][self.y] = Tile::Entity ;
+        }
+    }
+    pub fn move_down (&mut self, map : &mut Vec<Vec<Tile>>) {
+        if map.tile_at(self.x , self.y + 1) = Some(RoomFloor) {
+            map[self.x][self.y] = self.on_tile;
+            self.y = self.y + 1 ;
+            self.on_tile = map[self.x][self.y] ;
+            map[self.x][self.y] = Tile::Entity ;
+        }
+    }
+    pub fn move_right (&mut self, map : &mut Vec<Vec<Tile>>) {
+        if map.tile_at(self.x + 1, self.y) = Some(RoomFloor) {
+            map[self.x][self.y] = self.on_tile;
+            self.x = self.x + 1 ;
+            self.on_tile = map[self.x][self.y] ;
+            map[self.x][self.y] = Tile::Entity ;
+        }
+    }
+
+    pub fn move_left (&mut self, map : &mut Vec<Vec<Tile>>) {
+        if map.tile_at(self.x - 1  , self.y ) = Some(RoomFloor) {
+            map[self.x][self.y] = self.on_tile;
+            self.x = self.x - 1 ;
+            self.on_tile = map[self.x][self.y] ;
+            map[self.x][self.y] = Tile::Entity ;
+        }
+    }
+
+    pub fn take_damage (&mut self, damage: usize) {
+        self.health = self.health.saturating_sub( damage ) ;
+        if self.health = 0 {
+            self.alive = false ;
+        }
+    }
+
+    pub fn add_effect(&mut self, e: &Effect) {
+        if self.effects.contains(e) {} else {
+            self.effects.append(*e)
+        }
+    }
+
+    pub fn attack(&self, enemy : &mut Entity) {
+        enemy.take_damage( 1 + (self.damage * (10000/(100+150*enemy.defence()/self.damage))) /100 )
+        for e in &self.held_weapon.effects {
+            enemy.add_effect(&e)
+        }
+        
+    }
+
+    pub fn heal(&mut self, hp: usize) {
+        self.health = max( self.max_health , self.health + hp)
+    }
+}
 
 
 
