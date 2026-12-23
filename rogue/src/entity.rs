@@ -30,6 +30,7 @@ struct Weapon {
     effects: Vec<Effects>, //effets appliqués par l'objet sur sa cible
 }
 
+//getteurs
 impl Weapon {
     pub fn name(&self) -> &str {
         &self.name
@@ -60,6 +61,21 @@ impl Weapon {
     }
 }
 
+//methodes
+impl Weapon{
+    pub fn new(name: String, weapon_type: Weapon_type, range: usize, damage: usize, crit_chance: float32, price: usize, effects: Vec<Effects>) -> Self {
+        self {
+            name, weapon_type, range, damage, crit_chance, price, effects
+        }
+    }
+
+    pub fn new_fist() -> Self {
+        self {
+            "Fist".to_char(), Weapon_type::Fist, 1 , 0 , 0.1 , 0 , Vec::new()
+        }
+    }
+}
+
 struct Armor{
     name: String,
     armor_type: Armor_type,
@@ -68,7 +84,8 @@ struct Armor{
     price: usize
 }
 
-impl Armor{
+//getteurs
+impl Armor {
     
     pub fn name(&self) -> &str {
         &self.name
@@ -92,14 +109,15 @@ impl Armor{
     }
 }
 
+//methodes
 impl Armor{
-    pub fn new (name: String, armor_type: Armor_type, defence: usize, effects: Vec<Effect>, price: usize) -> self {
+    pub fn new(name: String, armor_type: Armor_type, defence: usize, effects: Vec<Effect>, price: usize) -> Self {
         self {
             name, armor_type, defence, effects, price
         }
     }
 
-    pub fn new_naked (armor_type: Armor_type) -> self {
+    pub fn new_naked (armor_type: Armor_type) -> Self {
         self {
             "Naked".to_string(), armor_type, 0, Vec::new(), 0
         }
@@ -207,9 +225,8 @@ impl Entity {
 
 //methodes
 impl Entity {
-
     pub fn new (x : usize, y:usize, max_health: usize , defence: usize , class: Class, name: Option<String>, is_friendly: Option<bool>,
-     is_coward: Option<bool>) -> self {
+     is_coward: Option<bool>) -> Self {
     //defence et damage seront les stats de base de l'entité
         self {
             x: x,
@@ -221,8 +238,8 @@ impl Entity {
             effects: Vec::new(),
             weapon_inventory: Vec::new(),
             armor_inventory: Vec::new(),
-            held_weapon: Fist,
-            wore_armor: Armor::new_naked()
+            held_weapon: Weapon::new_fist(),
+            wore_armor: Armor::new_naked(),
             health: max_health,
             class: class,
             on_tile : RoomFloor,
@@ -232,7 +249,7 @@ impl Entity {
 
             //uniquement pour les npc
             is_friendly: is_friendly,
-            is_coward: is_coward,
+            is_coward: is_coward
         }
     }
 
@@ -242,7 +259,7 @@ impl Entity {
             self.y = self.y - 1 ;
             self.on_tile = map[self.x][self.y] ;
             map[self.x][self.y] = Tile::Entity ;
-        }
+        } ;
     }
     pub fn move_down (&mut self, map : &mut Vec<Vec<Tile>>) {
         if map.tile_at(self.x , self.y + 1) = Some(RoomFloor) {
@@ -250,7 +267,7 @@ impl Entity {
             self.y = self.y + 1 ;
             self.on_tile = map[self.x][self.y] ;
             map[self.x][self.y] = Tile::Entity ;
-        }
+        } ;
     }
     pub fn move_right (&mut self, map : &mut Vec<Vec<Tile>>) {
         if map.tile_at(self.x + 1, self.y) = Some(RoomFloor) {
@@ -258,41 +275,44 @@ impl Entity {
             self.x = self.x + 1 ;
             self.on_tile = map[self.x][self.y] ;
             map[self.x][self.y] = Tile::Entity ;
-        }
+        } ;
     }
-
     pub fn move_left (&mut self, map : &mut Vec<Vec<Tile>>) {
         if map.tile_at(self.x - 1  , self.y ) = Some(RoomFloor) {
             map[self.x][self.y] = self.on_tile;
             self.x = self.x - 1 ;
             self.on_tile = map[self.x][self.y] ;
             map[self.x][self.y] = Tile::Entity ;
-        }
+        } ;
     }
 
     pub fn take_damage (&mut self, damage: usize) {
         self.health = self.health.saturating_sub( damage ) ;
         if self.health = 0 {
             self.alive = false ;
-        }
+        } ;
     }
 
     pub fn add_effect(&mut self, e: &Effect) {
         if self.effects.contains(e) {} else {
-            self.effects.append(*e)
-        }
+            self.effects.append(*e) ;
+        } ;
     }
 
     pub fn attack(&self, enemy : &mut Entity) {
-        enemy.take_damage( 1 + (self.damage * (10000/(100+150*enemy.defence()/self.damage))) /100 )
-        for e in &self.held_weapon.effects {
-            enemy.add_effect(&e)
-        }
+        let mut damage = self.damage() ;
+        if rand::random_bool(self.held_weapon().crit_chance()) {
+            damage = (damage * 10) / 7 ;
+        } else {} ;
+        enemy.take_damage( 1 + (damage * (10000/(100+150*enemy.defence()/damage))) /100 ) ;
+        for e in &self.held_weapon().effects() {
+            enemy.add_effect(&e) ;
+        } ;
         
     }
 
     pub fn heal(&mut self, hp: usize) {
-        self.health = max( self.max_health , self.health + hp)
+        self.health = max( self.max_health , self.health + hp) ;
     }
 }
 
