@@ -1,7 +1,6 @@
 // use ratatui::crossterm::event;
 mod app;
 mod map;
-mod entity;
 
 fn main() -> std::io::Result<()> {
     // Run TUI app

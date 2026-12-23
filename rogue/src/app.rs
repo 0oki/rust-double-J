@@ -33,7 +33,6 @@ impl App {
             state: 0,
             exit: false,
             map:map,
-            
         }
 
     }
@@ -80,6 +79,10 @@ impl App {
     }
 
     fn draw_default_screen(&mut self, frame: &mut Frame) {
+
+        let map_width = self.map.width() as u16 + 2;
+        let map_height = self.map.height() as u16 + 2;
+
         // Draws the default screen if state equals 0.
         let [header, body, footer] = Layout::vertical([
             Constraint::Length(3),
@@ -87,11 +90,23 @@ impl App {
             Constraint::Length(4),
         ]).areas(frame.area());
 
+        let [_vertical_space, map_area, _bottom_space] = Layout::vertical([
+            Constraint::Fill(1),
+            Constraint::Length(map_height),
+            Constraint::Fill(1),
+        ]).areas(body);
+
+        let [_left_space, centered_map, _right_space] = Layout::horizontal([
+            Constraint::Fill(1),
+            Constraint::Length(map_width),
+            Constraint::Fill(1),
+        ]).areas(map_area);
+
         frame.render_widget(Block::bordered(), header);
 
         let paragraph = Paragraph::new(self.map.render_text())
             .block(Block::bordered().title("Map"));
-        frame.render_widget(paragraph, body);
+        frame.render_widget(paragraph, centered_map);
 
         frame.render_widget(Block::bordered().title("Status. Press x to exit."), footer);
     }
