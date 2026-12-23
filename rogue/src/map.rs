@@ -1,7 +1,7 @@
-use std::num::FpCategory::Infinite;
-
 use rand::seq::IndexedRandom;
-use ratatui::crossterm::style::Color::AnsiValue;
+
+const SECTOR_WIDTH: usize = 18;
+const SECTOR_HEIGHT: usize = 9;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 
@@ -48,6 +48,14 @@ pub struct Connection {
 pub struct UnionFind {
     parent: Vec<usize>,
     size: Vec<usize>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Direction {
+    North,
+    East,
+    South,
+    West,
 }
 
 impl Tile {
@@ -142,6 +150,15 @@ impl Room {
         self.x + self.width <= map.width() && self.y + self.height <= map.height() 
     }
 
+    pub fn door_position(&self, direction: Direction) -> (usize, usize) {
+        match direction {
+            Direction::North => (rand::random_range(self.x + 1..=self.x + self.width - 2), self.y),
+            Direction::East => (self.x + self.width - 1, rand::random_range(self.y + 1..=self.y + self.height - 2)),
+            Direction::South => (rand::random_range(self.x + 1..=self.x + self.width - 2), self.y + self.height - 1),
+            Direction::West => (self.x, rand::random_range(self.y + 1..=self.y + self.height - 2)),
+        }
+    }
+
 }
 
 impl Sector {
@@ -223,16 +240,25 @@ impl UnionFind {
         }
     }
 }
+
+impl Direction {
+
+    pub fn opposite(&self) -> Direction {
+        match self {
+            Direction::North => Direction::South,
+            Direction::East => Direction::West,
+            Direction::South => Direction::North,
+            Direction::West => Direction::East,
+        }
+    }
+}
+
 pub fn create_room(map: &mut Map, room: &Room) {
 
     for y in room.y..room.y + room.height {
             for x in room.x..room.x + room.width {
 
-                if (x == room.x + 5 && y == room.y + room.height - 1) || (x == room.x && y == room.y + 3) {
-                    map.set_tile(x, y, Tile::Door);
-                }
-
-                else if y == room.y || y == room.y + room.height - 1 {
+                if y == room.y || y == room.y + room.height - 1 {
                     map.set_tile(x, y, Tile::HorizontalWall);
                 }
 
@@ -247,89 +273,81 @@ pub fn create_room(map: &mut Map, room: &Room) {
         }
 }
 
-/// Fonction qui permet de générer des couloirs horizontaux ou verticaux en fonction des coordonnées rentrées en arguments.
-pub fn create_corridor(map: &mut Map, x_start: usize, y_start: usize, end_x: usize, end_y: usize) {
-
-    // On fait la vérification extérieurement à la génération de couloirs pour éviter des problèmes sur les couloirs coudés
-    if map.tile_at(x_start, y_start) != Some(Tile::Door)
-    || map.tile_at(end_x, end_y) != Some(Tile::Door) {
-            return;
-        }
-
-    fn create_corridor_segment(map: &mut Map, x_start: usize, y_start: usize, end_x: usize, end_y: usize) {
-        // Pour les couloirs horizontaux
-        if y_start == end_y {
-            let x_min = x_start.min(end_x);
-            let x_max = x_start.max(end_x);
-
-            for x in x_min..=x_max {
-
-                if map.tile_at(x, y_start) == Some(Tile::Rock) {
-                    map.set_tile(x, y_start, Tile::Corridor);
-                }
+pub fn generate_corridor(x_start: usize, y_start: usize, end_x: usize, end_y: usize, horizontal_first: bool, positions: &mut Vec<(usize, usize)>) {
+    
+    if y_start == end_y {
+        if x_start <= end_x {
+            for x in x_start..=end_x {
+                positions.push((x, y_start));
+            }
+        } else {
+            for x in (end_x..=x_start).rev() {
+                positions.push((x, y_start));
             }
         }
 
-        // Pour les couloirs verticaux
-        else if x_start == end_x {
-            let y_min = y_start.min(end_y);
-            let y_max = y_start.max(end_y);
+    }
 
-            for y in y_min..=y_max {
-                if map.tile_at(x_start, y) == Some(Tile::Rock) {
-                    map.set_tile(x_start, y, Tile::Corridor);
-                }
+    // Pour les couloirs verticaux
+    else if x_start == end_x {
+        if y_start <= end_y {
+            for y in y_start..=end_y {
+            positions.push((x_start, y));
+            }
+        } else {
+            for y in (end_y..=y_start).rev() {
+                positions.push((x_start, y));
             }
         }
 
-        // Pour les couloirs en coude
-        else {
-            let horizontal_first = rand::random::<bool>();
+    }
 
-            if horizontal_first {
-                // Segment horizontal
-                create_corridor_segment(map, x_start, y_start, end_x, y_start);
-                // Segment vertical
-                create_corridor_segment(map, end_x, y_start, end_x, end_y);
-            } else {
-                // Segment vertical
-                create_corridor_segment(map, x_start, y_start, x_start, end_y);
-                // Segment horizontal
-                create_corridor_segment(map, x_start, end_y, end_x, end_y);
-            }
+    // Pour les couloirs en coude
+    else {
+        if horizontal_first {
+            // Segment horizontal
+            generate_corridor(x_start, y_start, end_x, y_start, horizontal_first, positions);
+            // Segment vertical
+            generate_corridor(end_x, y_start, end_x, end_y, horizontal_first, positions);
+        } else {
+            // Segment vertical
+            generate_corridor(x_start, y_start, x_start, end_y, horizontal_first, positions);
+            // Segment horizontal
+            generate_corridor(x_start, end_y, end_x, end_y, horizontal_first, positions);
         }
     }
 
-    create_corridor_segment(map, x_start, y_start, end_x, end_y);
-    
 }
 
 pub fn generate_map() -> Map {
-    let mut map = Map::new(40, 20);
-    let min_width = 6;
-    let max_width = 14;
-    let min_height = 5;
-    let max_height = 9;
+    let (nb_cols, nb_rows) = grid_dimensions(2, 3, 4, 6);
+    let map_width = nb_cols * SECTOR_WIDTH;
+    let map_height = nb_rows * SECTOR_HEIGHT;
 
-    
+    let mut sectors = generate_sectors(nb_cols, nb_rows, SECTOR_WIDTH, SECTOR_HEIGHT);
+    assign_rooms(&mut sectors);
+
+    let mut map = Map::new(map_width, map_height);
+
+    for sector in &sectors {
+        if let Some(room) = &sector.room {
+            create_room(&mut map, room);
+        }
+    }
 
 
-    let (width, height) = generate_room_parameters(min_width, max_width, min_height, max_height);
-    let room1 = Room { x: 8, y: 4, width, height };
-    create_room(&mut map,&room1);
+    let connections = generate_connections(&sectors, nb_cols, nb_rows);
+    let tree = kruskal(sectors.len(), connections.clone());
+    let remaining = connections.len() - tree.len();
+    let extra_count = (remaining + 2) / 3; // On rajoute environ un tiers des connexions restantes
+    let extra_connections = generate_extra_connections(&connections, &tree, extra_count);
+    let mut all_connections = tree;
+    all_connections.extend(extra_connections);
 
-    let (width, height) = generate_room_parameters(min_width, max_width, min_height, max_height);
-    let room2 = Room { x: 24, y: 3, width, height };
-    create_room(&mut map, &room2);
-
-    let (width, height) = generate_room_parameters(min_width, max_width, min_height, max_height);
-    let room3 = Room { x: 20, y: 13, width, height };
-    create_room(&mut map, &room3);
-
-    let (x1, y1) = room1.bottom_door();
-    let (x3, y3) = room3.left_door();
-
-    create_corridor(&mut map, x1, y1, x3, y3);
+    for connection in &all_connections {
+        let path = connection_path(&sectors, connection);
+        map_add_path(&mut map, &path);
+    }
 
     map
 }
@@ -359,8 +377,6 @@ pub fn generate_sectors(nb_cols: usize, nb_rows: usize, sector_width: usize, sec
             sectors.push(Sector{col: j, row: i, width: sector_width, height: sector_height, room: None})
         }
     }
-
-    assign_rooms(&mut sectors);
 
     sectors
 }
@@ -397,7 +413,6 @@ pub fn generate_room_in_sector(sector: &Sector, min_width: usize, min_height: us
 
     Room{x: room_x, y: room_y, width: room_width, height: room_height}
 }
-
 
 pub fn generate_connections(sectors: &[Sector], nb_cols: usize, nb_rows: usize) -> Vec<Connection> {
     let mut connections = Vec::new();
@@ -464,6 +479,143 @@ pub fn generate_extra_connections(connections: &[Connection], tree: &[Connection
     extra_connections
 }
 
+/// Détermine la direction de A à B
+pub fn direction_between(sector_a: &Sector, sector_b: &Sector) -> Direction {
+
+    // On s'assure que les secteurs sont voisins
+    assert!(
+    (sector_a.col == sector_b.col
+        && sector_a.row.abs_diff(sector_b.row) == 1)
+    ||
+    (sector_a.row == sector_b.row
+        && sector_a.col.abs_diff(sector_b.col) == 1)
+    );
+
+    if sector_a.col == sector_b.col {
+        if sector_a.row > sector_b.row {
+            return Direction::North
+        } else {
+            return Direction::South
+        }
+    }
+
+    else if sector_a.col > sector_b.col {
+        return Direction::West
+    } else {
+        return Direction::East
+    }
+}
+
+/// Détermine les coordonnées des deux points qui doivent être reliés entre deux secteurs (porte et/ou jonction)
+pub fn connect_endpoints(sectors: &[Sector], connection: &Connection) -> ((usize, usize),(usize, usize)) {
+    let sector_a = &sectors[connection.from];
+    let sector_b = &sectors[connection.to];
+    let direction = direction_between(&sector_a, &sector_b);
+
+
+    let point_a = match &sector_a.room {
+        Some(room) => room.door_position(direction),
+        None => sector_a.junction_position(),
+    };
+
+    let point_b = match &sector_b.room {
+        Some(room) => room.door_position(direction.opposite()),
+        None => sector_b.junction_position(),
+    };
+
+    (point_a, point_b)
+
+}
+
+/// Permet de s'assurer que les couloirs ne longent pas les murs 
+pub fn sector_border_points(sector_a: &Sector, sector_b: &Sector, start_a: (usize, usize), start_b: (usize, usize)) -> ((usize, usize), (usize, usize)) {
+    let direction = direction_between(sector_a, sector_b);
+
+    let candidate_y = (start_a.1 + start_b.1) / 2;
+    let candidate_x = (start_a.0 + start_b.0) / 2;
+
+    let min_x = sector_a.x() + 1;
+    let max_x = sector_a.x() + sector_a.width - 2;
+
+    let x = candidate_x.clamp(min_x, max_x);
+
+    let min_y = sector_a.y() + 1;
+    let max_y = sector_a.y() + sector_a.height - 2;
+
+    let y = candidate_y.clamp(min_y, max_y);
+
+    
+
+    match direction {
+        Direction::North => ((x, sector_a.y()),(x, sector_b.y() + sector_b.height - 1)),
+        Direction::East => ((sector_a.x() + sector_a.width - 1, y),(sector_b.x(), y)),
+        Direction::South => ((x, sector_a.y() + sector_a.height - 1),(x, sector_b.y())),
+        Direction::West => ((sector_a.x(), y),(sector_b.x() + sector_b.width - 1, y)),
+    }
+}
+
+pub fn sector_corridor_path(start: (usize, usize), border: (usize, usize), direction: Direction) -> Vec<(usize, usize)> {
+
+    let horizontal_first = match direction {
+        Direction::East | Direction::West => true,
+        Direction::North | Direction::South => false,
+    };
+
+    let mut positions = Vec::new();
+    let (x_start, y_start) = start;
+    let (end_x, end_y) = border;
+
+    generate_corridor(x_start, y_start, end_x, end_y, horizontal_first, &mut positions);
+
+    positions
+}
+
+/// Permet de relier les deux chemins partant de deux secteurs voisins
+pub fn connection_path(sectors: &[Sector], connection: &Connection) -> Vec<(usize, usize)>{
+    let sector_a = &sectors[connection.from];
+    let sector_b = &sectors[connection.to];
+
+    let direction = direction_between(&sector_a, &sector_b);
+
+    let (start_a, start_b) = connect_endpoints(sectors, connection);
+
+    let (border_a, border_b) = sector_border_points(&sector_a, &sector_b, start_a, start_b);
+
+    let mut path_a = sector_corridor_path(start_a, border_a, direction);
+
+    let mut path_b = sector_corridor_path(start_b, border_b, direction.opposite());
+
+    path_b.reverse(); // On veut parcourir de A à B
+    path_a.extend(path_b); // On ajoute la partie de B à celle de A
+    path_a.dedup(); // Supprime les éléments consécutifs doublons
+
+    path_a
+}
+
+/// Permet d'appliquer les chemins à une carte
+pub fn map_add_path(map: &mut Map, path: &[(usize, usize)]) {
+    for (i, &(x, y)) in path.iter().enumerate() {
+        let is_endpoint = i == 0 || i + 1 == path.len();
+
+        match map.tile_at(x, y) {
+
+            // Au niveau d'un Rock, on place un chemin.
+            Some(Tile::Rock) => {
+                map.set_tile(x, y, Tile::Corridor);
+            }
+
+            // Si c'est un mur en bout de chemin, on place une porte.
+            Some(Tile::HorizontalWall) | Some(Tile::VerticalWall)
+                if is_endpoint =>
+            {
+                map.set_tile(x, y, Tile::Door);
+            }
+
+            _ => {}
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -516,7 +668,7 @@ mod tests {
 
     #[test]
     fn test_generate_sectors() {
-        let sectors = generate_sectors(3, 2, 10, 8);
+        let mut sectors = generate_sectors(3, 2, 10, 8);
         
         
         assert_eq!(sectors.len(), 6);
@@ -526,6 +678,9 @@ mod tests {
                 assert_eq!(sectors[3*i + j].y(), i * 8);
             }
         }
+
+        assign_rooms(&mut sectors);
+
         
         let room_sectors_nb = sectors.iter().filter(|sector| sector.room.is_some()).count();
         assert!(room_sectors_nb * 5 >= 3 * 6);
@@ -644,4 +799,154 @@ mod tests {
         ));
             }
 
+    #[test]
+    fn test_door_position() {
+        let (width, height) = generate_room_parameters(6, 14, 5, 9);
+        let room1 = Room { x: 8, y: 4, width, height };
+
+        let (door_x, door_y) = room1.door_position(Direction::South);
+
+        assert_eq!(door_y, room1.y + room1.height - 1);
+        assert!((room1.x + 1..room1.x + room1.width - 1).contains(&door_x));
+    }
+
+    #[test]
+    fn test_direction_between() {
+        let sectors = generate_sectors(3, 2, 10, 8);
+        let (sector_a, sector_b) = (&sectors[0], &sectors[3]);
+
+        assert_eq!(direction_between(sector_a, sector_b), Direction::South);
+    }
+
+    #[test]
+    fn test_connect_endpoints() {
+        let mut sectors = generate_sectors(2, 1, 10, 8);
+
+        sectors[0].room = Some(Room {
+            x: 2,
+            y: 2,
+            width: 4,
+            height: 3,
+        });
+
+        let connection = Connection {
+            from: 0,
+            to: 1,
+            weight: 10,
+        };
+
+        let endpoints = connect_endpoints(&sectors, &connection);
+
+        assert_eq!(endpoints, ((5, 3), (14, 3)));
+    }
+
+
+    #[test]
+    fn test_sector_border_points() {
+        let sectors = generate_sectors(2, 2, 10, 8);
+
+        let connection = Connection {
+            from: 0,
+            to: 1,
+            weight: 10,
+        };
+
+        // secteur 0 vers secteur 1 (est)
+
+        let (start_a, start_b) = connect_endpoints(&sectors, &connection);
+        let ((x_a, y_a), (x_b, y_b)) =
+            sector_border_points(&sectors[0], &sectors[1], start_a, start_b);
+
+        assert_eq!(x_a, sectors[0].x() + sectors[0].width - 1);
+        assert_eq!(x_b, sectors[1].x());
+        assert_eq!(x_b, x_a + 1);
+        assert_eq!(y_a, y_b);
+
+        assert!((1..7).contains(&y_a));
+
+    }
+
+    #[test]
+    fn test_sector_corridor_path() {
+        let path = sector_corridor_path(
+            (5, 3),
+            (9, 4),
+            Direction::East
+        );
+
+        assert!(path.contains(&(5, 3)));
+        assert!(path.contains(&(9, 3)));
+        assert!(path.contains(&(9, 4)));
+
+        // Le premier segment doit être horizontal.
+        assert!(path.contains(&(6, 3)));
+        assert!(path.contains(&(7, 3)));
+        assert!(path.contains(&(8, 3)));
+    }
+
+    #[test]
+    fn test_connection_path() {
+        let mut sectors = generate_sectors(2, 1, 10, 8);
+
+        // Salle déterministe : la porte est nécessairement en (5, 3)
+        sectors[0].room = Some(Room {
+            x: 2,
+            y: 2,
+            width: 4,
+            height: 3,
+        });
+
+        sectors[1].room = None;
+
+        let connection = Connection {
+            from: 0,
+            to: 1,
+            weight: 10,
+        };
+
+        let path = connection_path(&sectors, &connection);
+
+        assert_eq!(path.first(), Some(&(5, 3)));
+        assert_eq!(path.last(), Some(&(14, 3)));
+
+        // On s'assure que les tuiles de chemin sont consécutives
+        for pair in path.windows(2) {
+            let distance = pair[0].0.abs_diff(pair[1].0)
+                + pair[0].1.abs_diff(pair[1].1);
+
+            assert_eq!(distance, 1);
+        }
+    }
+
+    #[test]
+    fn test_map_add_path() {
+        let mut map = Map::new(12, 9);
+
+        let room = Room {
+            x: 2,
+            y: 2,
+            width: 6,
+            height: 5,
+        };
+
+        create_room(&mut map, &room);
+
+        let path = vec![
+            (7, 4),
+            (8, 4),
+            (9, 4),
+        ];
+
+        map_add_path(&mut map, &path);
+
+        assert_eq!(map.tile_at(7, 4), Some(Tile::Door));
+        assert_eq!(map.tile_at(8, 4), Some(Tile::Corridor));
+        assert_eq!(map.tile_at(9, 4), Some(Tile::Corridor));
+
+        // Les autres murs de la salle sont préservés.
+        assert_eq!(map.tile_at(7, 3), Some(Tile::VerticalWall));
+
+        // Le sol de la salle est également préservé.
+        assert_eq!(map.tile_at(3, 3), Some(Tile::RoomFloor));
+    }
 }
