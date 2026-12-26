@@ -24,6 +24,7 @@ pub enum Class {
     Player, Cockroach, Rat, DustCloud, Picheur, Straaleur, Bencheur, MarieChristine, Squeleton, Kataphile, Gardien, Maid, 
 }
 
+#[derive(Clone, PartialEq)]
 pub struct Weapon {
     name: String,
     weapon_type: WeaponType,
@@ -194,6 +195,9 @@ pub struct Entity {
     class: Class,
     on_tile : Tile,
     name: String,
+    level: usize,
+    xp: usize,
+    xp_max: usize,
     is_friendly: bool, //true pour le joueur
     is_coward: bool, //false pour le joueur :)
 }
@@ -258,6 +262,18 @@ impl Entity {
 
     pub fn name(&self) -> &str {
         &self.name
+    }
+
+    pub fn level(&self) -> usize {
+        self.level
+    }
+
+    pub fn xp(&self) -> usize {
+        self.xp
+    }
+
+    pub fn xp_max(&self) -> usize {
+        self.xp_max
     }
 
     pub fn is_friendly(&self) -> bool {
@@ -334,11 +350,31 @@ impl Entity {
             ArmorType::Ring => {let old_armor = self.wore_armor[5].clone(); self.wore_armor[5] = armor.clone() ; self.armor_inventory.push(old_armor);},
         }
     }
+
+    ///augmente le niveau de l'entité de 1
+    pub fn level_up(&mut self) {
+        self.level = self.level() + 1;
+        self.max_health = (self.max_health + 1)*(100 + 100/(1 + self.level/2))/100;
+        self.defence = (self.defence + 1)*(100 + 100/(1 + self.level/2))/100;
+        self.damage = (self.damage + 1)*(100 + 100/(1 + self.level/2))/100;
+        self.xp = 0;
+        self.xp_max = self.xp_max * 15 / 10;
+    }
+
+    ///ajoute xp XP à l'entité et augmente éventuellement le niveau, récursivement
+    pub fn add_xp(&mut self, xp:usize) {
+        self.xp = self.xp + xp;
+        if self.xp > self.xp_max {
+            let a = self.xp - self.xp_max;
+            self.level_up();
+            self.add_xp(a);
+        }
+    }
 }
 
 //methodes
 impl Entity {
-    pub fn new (x : usize, y:usize, max_health: usize , defence: usize ,damage:usize, class: Class, name: String, is_friendly: bool,
+    pub fn new (x : usize, y:usize, max_health: usize , defence: usize ,damage:usize, class: Class, name: String, level:usize, is_friendly: bool,
      is_coward: bool) -> Self {
     //defence et damage seront les stats de base de l'entité
         Self {
@@ -357,6 +393,9 @@ impl Entity {
             class: class,
             on_tile : Tile::RoomFloor,
             name: name,
+            level: level,
+            xp: 0usize,
+            xp_max: {let mut a = 10usize; for i in 1..level {a = a*15/10;}; a},
             is_friendly: is_friendly,
             is_coward: is_coward,
         }
@@ -414,17 +453,33 @@ impl Entity {
         } ;
     }
 
-    ///permet à une entité d'en attaquer une autre
-    pub fn attack(&self, target : &mut Entity) {
-        let mut damage = self.damage() + self.held_weapon().damage() ;
-        if rand::random_bool(self.held_weapon().crit_chance()) {
-            damage = (damage * 10) / 7 ;
-        } else {} ;
-        target.take_damage( 1 + (damage * (10000/(100+150*target.defence()/damage))) /100 ) ;
-        for e in self.held_weapon().effects() {
-            target.add_effect(&e) ;
-        } ;
-        
+    ///permet à une entité d'en attaquer une autre. gère la mort, l'XP, le loot
+    pub fn attack(&mut self, target : &mut Entity) {
+        if target.alive() {
+            //on inflige les dégats et les effets
+            let mut damage = self.damage() + self.held_weapon().damage() ;
+            if rand::random_bool(self.held_weapon().crit_chance()) {
+                damage = (damage * 10) / 7 ;
+            } ;
+            target.take_damage( 1 + (damage * (10000/(100+150*target.defence()/damage))) /100 ) ;
+            for e in self.held_weapon().effects() {
+                target.add_effect(&e) ;
+            } ;
+            //en cas de mort de l'ennemi: xp et loot
+            if !target.alive {
+                self.add_xp(5*target.level() + target.max_health()/2 + 5*target.damage() + 5*target.defence() );
+                for armor in &target.armor_inventory {
+                    if !self.armor_inventory.contains(&armor) {
+                        self.armor_inventory.push(armor.clone());
+                    };
+                };
+                for weapon in &target.weapon_inventory {
+                    if !self.weapon_inventory.contains(&weapon) {
+                        self.weapon_inventory.push(weapon.clone());
+                    };
+                };
+            };
+        }
     }
 
     ///rends de la vie à une entité, dans la mesure de max_life
@@ -439,16 +494,16 @@ mod tests {
 
     #[test]
     fn test_attack() {
-        let player = Entity::new(
+        let mut player = Entity::new(
             0, 0, 100, 0, 1,
-            Class::Player,
-            String::from("Joueur"), true, false
+            Class::Player, 
+            String::from("Joueur"),1, true, false
         );
 
         let mut enemy = Entity::new(
             0, 0, 20, 0, 1,
-            Class::Cockroach,
-            String::from("Cafard"), false, true
+            Class::Cockroach, 
+            String::from("Cafard"),1, false, true
         );
 
         player.attack(&mut enemy);
@@ -461,8 +516,8 @@ mod tests {
     fn test_effect() {
         let mut enemy = Entity::new(
             0, 0, 20, 0, 1,
-            Class::Cockroach,
-            String::from("Cafard"), false, true
+            Class::Cockroach, 
+            String::from("Cafard"),1, false, true
         );
 
         enemy.add_effect(&Effect::Fire);
@@ -473,8 +528,8 @@ mod tests {
     fn test_replace_armor() {
         let mut player = Entity::new(
             0,0,20,0,1,
-            Class::Player,
-            String::from("Joueur"),true, false
+            Class::Player, 
+            String::from("Joueur"),1,true, false
         );
 
         let good_helm = Armor::new(String::from("good_helm"), ArmorType::Helmet, 10, Vec::new(), 20);
@@ -486,20 +541,38 @@ mod tests {
 
     #[test]
     fn test_defence () {
-        let player = Entity::new(
+        let mut player = Entity::new(
             0, 0, 100, 0, 100,
-            Class::Player,
-            String::from("Joueur"), true, false
+            Class::Player, 
+            String::from("Joueur"),1, true, false
         );
 
         let mut enemy = Entity::new(
             0, 0, 2000, 10000, 0,
-            Class::Cockroach,
-            String::from("Le rock impénétrable"), false, true
+            Class::Cockroach, 
+            String::from("Le rock impénétrable"),1, false, true
         );
 
         player.attack(&mut enemy);
         assert_eq!(enemy.health(), 1999);
+    }
+
+    #[test]
+    fn test_kill () {
+        let mut player = Entity::new(
+            0, 0, 100, 0, 18,
+            Class::Player, 
+            String::from("Joueur"), 1, true, false
+        );
+
+        let mut enemy = Entity::new(
+            0, 0, 20, 0, 0,
+            Class::Cockroach, 
+            String::from("Glosse nouille"),1, false, true
+        );
+
+        player.attack(&mut enemy);
+        assert_eq!(enemy.alive(), false);
     }
 
 
