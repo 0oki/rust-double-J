@@ -1,18 +1,22 @@
 use ratatui::Frame;
-use ratatui::style::{Color, Style, Stylize};
-use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Paragraph, Wrap};
+use ratatui::widgets::{Block, Paragraph, List, ListItem, ListState};
+use ratatui::style::{Color, Style};
 use ratatui::DefaultTerminal;
 use ratatui::crossterm::event::{self, KeyCode};
 use ratatui::layout::{Constraint, Layout};
 use crate::entity::{Entity};
 use crate::map::{generate_map};
 use crate::dungeon::{DungeonLevel, LevelConfig};
+use crate::app_state::{Screen, PauseMenuState, PauseTab, MainMenuState};
+use ratatui::widgets::Tabs;
 
 pub struct App {
-    state: i16,
     exit: bool,
     current_level: DungeonLevel,
+    screen: Screen,
+    pause_menu: PauseMenuState,
+    main_menu: MainMenuState,
+    //game: Option<Game>,
 }
 
 impl App {
@@ -47,7 +51,9 @@ impl App {
         };
 
         Self {
-            state: 0,
+            screen: Screen::MainMenu,
+            pause_menu: PauseMenuState::new(),
+            main_menu: MainMenuState::new(),
             exit: false,
             current_level: dungeon,
         }
@@ -55,18 +61,133 @@ impl App {
     }
 
     fn draw(&mut self, frame: &mut Frame) {
-        // Handles all draw functions
-        if self.state == 0 {
-            self.draw_default_screen(frame);
-        }
-
-        else {
-            self.draw_test(frame);
+        match self.screen {
+            Screen::MainMenu => self.draw_main_menu(frame),
+            Screen::Playing => self.draw_playing(frame),
+            Screen::PauseMenu => self.draw_pause_menu(frame),
+            Screen::Commands => self.draw_commands(frame),
         }
     }
 
+    // --- GESTION DES TOUCHES
+
+    /// Gestion centrale des touches.
     fn handle_key(&mut self, code: KeyCode) {
+    match self.screen {
+        Screen::MainMenu => self.handle_main_menu_key(code),
+        Screen::Playing => self.handle_playing_key(code),
+        Screen::PauseMenu => self.handle_pause_menu_key(code),
+        Screen::Commands => self.handle_commands_key(code),
+        }
+    }
+
+    /// Gestion des touches depuis le menu principal.
+    fn handle_main_menu_key(&mut self, code: KeyCode) {
         match code {
+            KeyCode::Up => {
+                self.main_menu.previous_item(4);
+            }
+            KeyCode::Down => {
+                self.main_menu.next_item(4);
+            }
+            KeyCode::Enter => {
+                self.activate_main_menu_selection();
+            }
+            KeyCode::Char('x') => {
+                self.exit = true;
+            }
+            _ => (),
+        }
+    }
+
+    /// Activation des touches sur le menu principal.
+    fn activate_main_menu_selection(&mut self) {
+        match self.main_menu.selected_index {
+            0 => {
+                self.screen = Screen::Playing
+            }
+            1 => {
+                self.screen = Screen::Playing
+            }
+            2 => {
+                self.screen = Screen::Commands
+            }
+            3 => {
+                self.exit = true
+            }
+            _ => {}
+        }
+    }
+
+    /// Gestion des touches depuis le menu pause.
+    fn handle_pause_menu_key(&mut self, code: KeyCode) {
+    match code {
+            KeyCode::Esc => {
+                self.screen = Screen::Playing;
+            }
+            KeyCode::Left => {
+                self.pause_menu.previous_tab();
+            }
+            KeyCode::Right => {
+                self.pause_menu.next_tab();
+            }
+            KeyCode::Up => {
+                let item_count = self.pause_item_count();
+                self.pause_menu.previous_item(item_count);
+            }
+            KeyCode::Down => {
+                let item_count = self.pause_item_count();
+                self.pause_menu.next_item(item_count);
+            }
+            KeyCode::Enter => {
+                self.activate_pause_selection();
+            }
+            KeyCode::Char('x') => self.exit = true,
+            _ => {}
+        }   
+    }
+
+    /// Compte du nombre d'objets par page du menu pause.
+    fn pause_item_count(&self) -> usize {
+        match self.pause_menu.active_tab {
+            PauseTab::Weapons => 0,
+            PauseTab::Armor => 0,
+            PauseTab::Items => 0,
+            PauseTab::Options => 3,
+        }
+    }
+
+    /// Fonction activant l'action du joueur selon sa sélection sur l'onglet Option du menu pause.
+    fn activate_pause_selection(&mut self) {
+        if self.pause_menu.active_tab == PauseTab::Options {
+            match self.pause_menu.selected_index {
+                0 => {
+                    self.screen = Screen::Playing
+                }
+                1 => {
+
+                }
+                2 => {
+                    self.screen = Screen::MainMenu
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// Gestion des touches depuis les commandes.
+    fn handle_commands_key(&mut self, code: KeyCode) {
+        match code {
+            KeyCode::Esc => self.screen = Screen::MainMenu,
+            KeyCode::Char('x') => self.exit = true,
+            _ => (),
+        }
+    }
+
+    /// Gestion des touches en jeu.
+    fn handle_playing_key(&mut self, code: KeyCode) {
+        match code {
+            KeyCode::Esc => self.screen = Screen::PauseMenu,
             KeyCode::Char('x') => self.exit = true,
             KeyCode::Char('y') => {}, // Up
             KeyCode::Char('g') => {}, // Left
@@ -95,7 +216,7 @@ impl App {
         }
     }
 
-    fn draw_default_screen(&mut self, frame: &mut Frame) {
+    fn draw_playing(&self, frame: &mut Frame) {
 
         let map_width = self.current_level.map.width() as u16 + 2;
         let map_height = self.current_level.map.height() as u16 + 2;
@@ -107,13 +228,13 @@ impl App {
             Constraint::Length(4),
         ]).areas(frame.area());
 
-        let [_vertical_space, map_area, _bottom_space] = Layout::vertical([
+        let [_, map_area, _] = Layout::vertical([
             Constraint::Fill(1),
             Constraint::Length(map_height),
             Constraint::Fill(1),
         ]).areas(body);
 
-        let [_left_space, centered_map, _right_space] = Layout::horizontal([
+        let [_, centered_map, _] = Layout::horizontal([
             Constraint::Fill(1),
             Constraint::Length(map_width),
             Constraint::Fill(1),
@@ -128,19 +249,114 @@ impl App {
         frame.render_widget(Block::bordered().title("Status. Press x to exit."), footer);
     }
 
-    fn draw_test(&mut self, frame: &mut Frame) {
-        // Test display
-        let text = vec![
-        Line::from(vec![
-        Span::raw("Status: "),
-        Span::styled("OK", Style::new().fg(Color::Green).bold()),
-        ]),
-        Line::from("A shorter way to style text. Press x to exit.".yellow().italic()),
+    fn draw_commands(&self, frame: &mut Frame) {
+        frame.render_widget(Block::bordered().title("commands"), frame.area());
+    }
+
+    /// Fonction traçant le menu pause.
+    fn draw_pause_menu(&self, frame: &mut Frame) {
+        let titles = ["Armes", "Armures", "Objets", "Options"];
+
+        // Pour laisser de l'espace sur les côtés
+        let [_left_space, menu_space, _right_space] = Layout::horizontal([
+            Constraint::Fill(1),
+            Constraint::Fill(4),
+            Constraint::Fill(1),
+        ]).areas(frame.area());
+
+        // Organisation verticale en trois parties
+        let [header, body, footer] = Layout::vertical([
+            Constraint::Fill(1),
+            Constraint::Fill(3),
+            Constraint::Fill(1),
+        ]).areas(menu_space);
+
+        // Rendu des onglets
+        let tabs = Tabs::new(titles)
+            .select(self.pause_menu.active_tab.index())
+            .block(Block::bordered().title("Pause"))
+            .highlight_style(Style::new().fg(Color::Yellow).bold());
+        
+        frame.render_widget(tabs, header);
+
+        // Rendu de la partie centrale
+        match self.pause_menu.active_tab {
+            PauseTab::Options => {
+                let options = vec![
+                    ListItem::new("Reprendre"),
+                    ListItem::new("Sauvegarder"),
+                    ListItem::new("Menu principal")
+                ];
+
+                let mut list_state = ListState::default();
+                list_state.select(Some(self.pause_menu.selected_index));
+
+                let list = List::new(options)
+                    .block(Block::bordered().title("Options"))
+                    .highlight_style(Style::new().fg(Color::LightCyan).bold())
+                    .highlight_symbol("> ");
+
+                frame.render_stateful_widget(list, body, &mut list_state);
+            }
+
+            PauseTab::Weapons => {
+                let paragraph = Paragraph::new("Inventaire des armes")
+                    .block(Block::bordered().title("Armes"));
+                frame.render_widget(paragraph, body);
+            }
+
+            PauseTab::Armor => {
+                let paragraph = Paragraph::new("Inventaire des armures")
+                    .block(Block::bordered().title("Armures"));
+                frame.render_widget(paragraph, body);
+            }
+
+            PauseTab::Items => {
+                let paragraph = Paragraph::new("Inventaire des objets")
+                    .block(Block::bordered().title("Objets"));
+                frame.render_widget(paragraph, body);
+            }
+        }
+
+        // Rendu des instructions
+        let instructions = Paragraph::new(
+            "Gauche / Droite : onglets | Échap : reprendre"
+        );
+
+        frame.render_widget(instructions, footer);
+
+
+    }
+
+    fn draw_main_menu(&self, frame: &mut Frame) {
+        let options = vec![
+            ListItem::new("Nouvelle partie"),
+            ListItem::new("Reprendre"),
+            ListItem::new("Commandes"),
+            ListItem::new("Quitter"),
         ];
-        let paragraph = Paragraph::new(text)
-        .block(Block::bordered().title("Report"))
-        .wrap(Wrap { trim: true });
-        frame.render_widget(paragraph, frame.area());
+
+        let mut list_state = ListState::default();
+        list_state.select(Some(self.main_menu.selected_index));
+
+        let list = List::new(options)
+            .block(Block::bordered().title("Rogue"))
+            .highlight_style(Style::new().fg(Color::LightCyan).bold())
+            .highlight_symbol("> ");
+
+        let [_, center, _] = Layout::vertical([
+            Constraint::Fill(1),
+            Constraint::Fill(4),
+            Constraint::Fill(1),
+        ]).areas(frame.area());
+
+        let [_, menu_area, _] = Layout::horizontal([
+            Constraint::Fill(1),
+            Constraint::Fill(4),
+            Constraint::Fill(1),
+        ]).areas(center);
+
+        frame.render_stateful_widget(list, menu_area, &mut list_state);
     }
 
 }

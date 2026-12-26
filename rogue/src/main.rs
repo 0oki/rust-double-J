@@ -3,6 +3,11 @@ mod app;
 mod map;
 mod entity;
 mod dungeon;
+<<<<<<< Updated upstream
+=======
+mod app_state;
+//mod entity;
+>>>>>>> Stashed changes
 
 fn main() -> std::io::Result<()> {
     // Run TUI app
