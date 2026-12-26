@@ -1,3 +1,6 @@
+//choses à implémenter:
+//level, knockback, zone damage, failure_chance
+
 use crate::map::Map ;
 use crate::map::Tile ;
 
@@ -101,7 +104,7 @@ impl Weapon {
     }
 }
 
-
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Armor{
     name: String,
     armor_type: ArmorType,
@@ -145,7 +148,16 @@ impl Armor{
 
     pub fn new_naked(armor_type: ArmorType) -> Self {
         Self {
-            name: String::from("Naked"),
+            name: {
+                match armor_type {
+                    ArmorType::Helmet => String::from("no Helmet"),
+                    ArmorType::Chestplate => String::from("no Chestplate"),
+                    ArmorType::Pants => String::from("no Pants"),
+                    ArmorType::Boots => String::from("no Boots"),
+                    ArmorType::Amulet => String::from("no Amulet"),
+                    ArmorType::Ring => String::from("no Ring"),
+                }
+            },
             armor_type: armor_type,
             defence: 0,
             effects: Vec::new(),
@@ -252,6 +264,30 @@ impl Entity {
     pub fn is_coward(&self) -> bool {
         self.is_coward
     }
+
+    pub fn helmet(&self) -> &Armor {
+        &self.wore_armor[0]
+    }
+
+    pub fn chestplate(&self) -> &Armor {
+        &self.wore_armor[1]
+    }
+
+    pub fn pants(&self) -> &Armor {
+        &self.wore_armor[2]
+    }
+
+    pub fn boots(&self) -> &Armor {
+        &self.wore_armor[3]
+    }
+
+    pub fn amulet(&self) -> &Armor {
+        &self.wore_armor[4]
+    }
+
+    pub fn ring(&self) -> &Armor {
+        &self.wore_armor[5]
+    }
 }
 
 //setteurs
@@ -282,6 +318,17 @@ impl Entity {
 
     pub fn set_held_weapon(&mut self, weapon: Weapon) {
         self.held_weapon = weapon;
+    }
+
+    pub fn replace_armor(&mut self, armor:&Armor) {
+        match armor.armor_type() {
+            ArmorType::Helmet => {let old_armor = self.wore_armor[0].clone(); self.wore_armor[0] = armor.clone(); self.armor_inventory.push(old_armor);},
+            ArmorType::Chestplate => {let old_armor = self.wore_armor[1].clone(); self.wore_armor[1] = armor.clone() ; self.armor_inventory.push(old_armor);},
+            ArmorType::Pants => {let old_armor = self.wore_armor[2].clone(); self.wore_armor[2] = armor.clone() ; self.armor_inventory.push(old_armor);},
+            ArmorType::Boots => {let old_armor = self.wore_armor[3].clone(); self.wore_armor[3] = armor.clone() ; self.armor_inventory.push(old_armor);},
+            ArmorType::Amulet => {let old_armor = self.wore_armor[4].clone(); self.wore_armor[4] = armor.clone() ; self.armor_inventory.push(old_armor);},
+            ArmorType::Ring => {let old_armor = self.wore_armor[5].clone(); self.wore_armor[5] = armor.clone() ; self.armor_inventory.push(old_armor);},
+        }
     }
 }
 
@@ -409,6 +456,40 @@ mod tests {
         enemy.add_effect(&Effect::Fire);
         assert_eq!(enemy.effects(), vec![Effect::Fire]);
     }
+
+    #[test]
+    fn test_replace_armor() {
+        let mut player = Entity::new(
+            0,0,20,0,1,
+            Class::Player,
+            String::from("Joueur"),true, false
+        );
+
+        let good_helm = Armor::new(String::from("good_helm"), ArmorType::Helmet, 10, Vec::new(), 20);
+
+        player.replace_armor(&good_helm);
+        assert_eq!(player.helmet().defence(), good_helm.defence())
+    }
+
+    #[test]
+    fn test_defence () {
+        let player = Entity::new(
+            0, 0, 100, 0, 100,
+            Class::Player,
+            String::from("Joueur"), true, false
+        );
+
+        let mut enemy = Entity::new(
+            0, 0, 2000, 10000, 0,
+            Class::Cockroach,
+            String::from("Le rock impénétrable"), false, true
+        );
+
+        player.attack(&mut enemy);
+        assert_eq!(enemy.health(), 1999);
+    }
+
+
 
 }
 
