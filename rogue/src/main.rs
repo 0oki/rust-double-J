@@ -2,6 +2,7 @@
 mod app;
 mod map;
 mod entity;
+mod dungeon;
 
 fn main() -> std::io::Result<()> {
     // Run TUI app

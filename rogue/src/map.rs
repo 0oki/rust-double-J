@@ -1,11 +1,19 @@
 use rand::seq::IndexedRandom;
+use crate::dungeon::{LevelConfig};
 
-const SECTOR_WIDTH: usize = 18;
-const SECTOR_HEIGHT: usize = 9;
+/*
+=================================
+STRUCTS, ENUMS ET IMPLÉMENTATIONS
+=================================
+*/
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-
 /// Tuile basique pour la carte. Elle possède des traits qui permettent de faire des copies et des comparaisons.
+/// # Valeurs
+/// * `Rock` - Tuile par défaut.
+/// * `HorzontalWall` - Pour le tracé des murs horizontaux.
+/// * `VerticalWall` - Pour le tracé des murs verticaux.
+/// * etc.
 pub enum Tile {
     Rock,
     HorizontalWall,
@@ -13,52 +21,13 @@ pub enum Tile {
     RoomFloor,
     Corridor,
     Door,
-    StairCase,
-    Entity,
-}
-
-pub struct Map {
-    width: usize,
-    height: usize,
-    tiles: Vec<Vec<Tile>>
-}
-
-pub struct Room {
-    x: usize,
-    y: usize,          
-    width: usize,
-    height: usize,
-}
-
-pub struct Sector {
-    col: usize,
-    row: usize,
-    width: usize,
-    height: usize,
-    room: Option<Room>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Connection {
-    from: usize,
-    to: usize,
-    weight: usize,
-}
-
-pub struct UnionFind {
-    parent: Vec<usize>,
-    size: Vec<usize>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Direction {
-    North,
-    East,
-    South,
-    West,
+    _StairCase,
+    _Entity,
 }
 
 impl Tile {
+
+    /// Associe à chaque tuile son caractère Unicode.
     pub fn to_char(&self) -> char {
         match self {
             Tile::Rock => ' ',
@@ -67,13 +36,23 @@ impl Tile {
             Tile::RoomFloor => '.',
             Tile::Corridor => '#',
             Tile::Door => '+',
-            Tile::StairCase => '%',
-            Tile::Entity => 'e',
+            Tile::_StairCase => '%',
+            Tile::_Entity => 'e',
         }
     }
 }
 
+/// Structure de la carte. Elle définit des dimensions et la liste de ses tuiles.
+/// * `tiles` : `Vec<Vec<Tile>>` - Contient toutes les tuiles de la carte.
+pub struct Map {
+    width: usize,
+    height: usize,
+    tiles: Vec<Vec<Tile>>
+}
+
 impl Map {
+
+    /// Constructeur de la carte.
     pub fn new(width: usize, height: usize) -> Self{
         let tiles = vec![vec![Tile::Rock; width]; height]; // On initialise la map à seulement des rocs
         Self {
@@ -95,7 +74,8 @@ impl Map {
         &self.tiles // On souhaite accéder aux données sans les déplacer
     }
 
-    /// Pour récupérer le contenu d'une tuile si elle est dans les bordures de la map (sinon renvoie None)
+    /// Récupère le contenu d'une tuile si elle est dans les bordures de la map (sinon, renvoie None). 
+    /// On donne les coordonnées (x,y) recherchées en argument.
     pub fn tile_at(&self, x: usize, y: usize) -> Option<Tile> {
 
         if x < self.width && y < self.height {
@@ -108,7 +88,7 @@ impl Map {
         
     }
 
-    /// Remplace une tuile par un type de tuile donné en (x,y). Renvoie true si la modification a été faite.
+    /// Remplace une tuile par un type de tuile donné en (x,y). Renvoie true si la modification a été faite, false sinon.
     pub fn set_tile(&mut self, x: usize, y: usize, tile: Tile) -> bool {
 
         if x < self.width && y < self.height {
@@ -121,6 +101,7 @@ impl Map {
         }
     }
 
+    /// Fonction de tracé de la carte. Parcourt les tuiles de `self.tiles` et les convertit en caractères.
     pub fn render_text(&self) -> String {
         let mut result = String::new();
 
@@ -136,20 +117,23 @@ impl Map {
 
 }
 
+/// Structure qui permet de dimensionner et placer les salles.
+pub struct Room {
+    x: usize,
+    y: usize,          
+    width: usize,
+    height: usize,
+}
+
 impl Room {
 
-    pub fn bottom_door(&self) -> (usize, usize) {
-        (self.x + 5, self.y + self.height - 1)
-    }
-
-    pub fn left_door(&self) -> (usize, usize) {
-        (self.x, self.y + 3)
-    }
-
-    pub fn fits_map(&self, map: &Map) -> bool {
+    /// Méthode test pour s'assurer qu'une salle peut rentrer dans la carte.
+    pub fn _fits_map(&self, map: &Map) -> bool {
         self.x + self.width <= map.width() && self.y + self.height <= map.height() 
     }
 
+    /// Permet de donner le placement d'une porte en fonction de la direction `Direction` vers laquelle elle pointe.
+    /// Tire une position aléatoire sur les bords (en dehors des coins).
     pub fn door_position(&self, direction: Direction) -> (usize, usize) {
         match direction {
             Direction::North => (rand::random_range(self.x + 1..=self.x + self.width - 2), self.y),
@@ -159,6 +143,16 @@ impl Room {
         }
     }
 
+}
+
+/// Structure qui permet de dimensionner et placer les secteurs divisant la carte.
+/// * `room` : `Option<Room>` - Permet de connaître la salle du secteur (s'il en a une).
+pub struct Sector {
+    col: usize,
+    row: usize,
+    width: usize,
+    height: usize,
+    room: Option<Room>,
 }
 
 impl Sector {
@@ -171,11 +165,13 @@ impl Sector {
         self.row * self.height
     }
 
-    /// Calcule un point de jonction lorsque le secteur ne contient pas de salle
+    /// Calcule un point de jonction lorsque le secteur ne contient pas de salle. Il est placé au milieu du secteur.
     pub fn junction_position(&self) -> (usize, usize) {
         (self.x() + (self.width - 1) / 2, self.y() + (self.height - 1) / 2)
     }
 
+    /// Calcule un vecteur `Vec<usize>` contenant tous les indices linéaires des voisins d'un secteur donné.
+    /// On donne `nb_cols` et `nb_rows` en entrée pour le déplacement vertical (une case verticale correspond à `nb_cols` indices).
     pub fn neighbor_indices(&self, nb_cols: usize, nb_rows: usize) -> Vec<usize> {
         let mut neighbors = Vec::new();
         let index = self.row * nb_cols + self.col;
@@ -201,8 +197,33 @@ impl Sector {
 
 }
 
+/// Structure implémentant les connexions entre les secteurs.
+/// # Champs
+/// * `from` : `usize` - Secteur d'origine (coordonnée linéaire)
+/// * `to` : `usize` - Secteur destination (coordonnée linéaire)
+/// * `weight` : `usize` - Poids de la connexion. Nécessaire pour l'implémentation de l'algorithme kruskal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Connection {
+    from: usize,
+    to: usize,
+    weight: usize,
+}
+
+/// Structure Union-Find permettant de construire les groupes de secteurs pour l'algorithme kruskal.
+/// # Champs
+/// * `parent` : `Vec<usize>` - `parent[x]` correspond au secteur parent de x. 
+/// L'objectif est de remonter à la racine (parent commun à tous les éléments du groupe).
+/// * `size` : `Vec<usize>` - `size[x]` correspond au nombre d'éléments dans le groupe auquel x appartient.
+pub struct UnionFind {
+    parent: Vec<usize>,
+    size: Vec<usize>,
+}
+
 impl UnionFind {
 
+    /// Constructeur de l'Union-Find. On initialise de la manière suivante :
+    /// * Chaque élément, repéré par son indice linéaire, est initialement son propre parent ;
+    /// * Ce qui signifie qu'il n'y a que des groupes de 1 élément, donc `size` est un vecteur de uns.
     pub fn new(nb_of_elements: usize) -> Self {
         Self {
             parent: (0..nb_of_elements).collect(),
@@ -210,6 +231,9 @@ impl UnionFind {
         }
     }
 
+    /// Méthode de recherche récursive de la racine d'un élément `x` donné.
+    /// On remonte progressivement la ligne d'ascendance de `x`. 
+    /// Si le parent initialement indiqué dans `parent` n'était pas la racine, `find` met à jour `parent` avec la racine de `x`.
     pub fn find(&mut self, x: usize) -> usize {
         
         if self.parent[x] == x {
@@ -223,6 +247,9 @@ impl UnionFind {
         }
     }
 
+    /// Réalise l'union entre deux groupes auxquels appartiennent les éléments `a` et `b`.
+    /// S'ils sont déjà dans le même groupe (même racine), la fonction renvoie `False`.
+    /// Sinon, on fusionne le plus petit groupe avec le plus gros groupe.
     pub fn union(&mut self, a: usize, b: usize) -> bool {
         let root_a = self.find(a);
         let root_b = self.find(b);
@@ -241,8 +268,19 @@ impl UnionFind {
     }
 }
 
+/// Implémente la direction de déplacement d'un secteur à l'autre pour deux secteurs voisins.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Direction {
+    North,
+    East,
+    South,
+    West,
+}
+
 impl Direction {
 
+    /// Renvoie la `Direction` opposée à celle donnée en entrée. 
+    /// * Exemple : `Direction::North.opposite()` renvoie `Direction::South`.
     pub fn opposite(&self) -> Direction {
         match self {
             Direction::North => Direction::South,
@@ -253,6 +291,66 @@ impl Direction {
     }
 }
 
+
+/*
+=========
+FONCTIONS
+=========
+*/
+
+/// Fonction principale de génération de la carte. Elle exécute les opérations suivantes :
+/// * Génération aléatoire des dimensions de la grille (nombre de secteurs dans la largeur et la hauteur) ;
+/// * Calcul des dimensions de la carte ;
+/// * Génération du vecteur de secteurs, affectation des salles, création de la carte ;
+/// * Tracé des salles ;
+/// * Génération des connections entre secteurs avec l'algorithme de Kruskal, ajout de connections supplémentaires ;
+/// * Tracé des corridors entre les secteurs.
+pub fn generate_map(level: &LevelConfig) -> Map {
+    let (nb_cols, nb_rows) = grid_dimensions(
+        level.min_cols, 
+        level.max_cols,
+        level.min_rows, 
+        level.max_rows, 
+        level.min_cols * level.min_rows,
+         level.max_cols * level.max_rows
+        );
+    let map_width = nb_cols * level.sector_width;
+    let map_height = nb_rows * level.sector_height;
+
+    let mut sectors = generate_sectors(nb_cols, nb_rows, level.sector_width, level.sector_height);
+    assign_rooms(&mut sectors);
+
+    let mut map = Map::new(map_width, map_height);
+
+    for sector in &sectors {
+        if let Some(room) = &sector.room {
+            create_room(&mut map, room);
+        }
+    }
+
+
+    let connections = generate_connections(&sectors, nb_cols, nb_rows);
+    let tree = kruskal(sectors.len(), connections.clone());
+    let remaining = connections.len() - tree.len();
+    let extra_count = (remaining * level.extra_count) / 100; // On rajoute environ un tiers des connexions restantes
+    let extra_connections = generate_extra_connections(&connections, &tree, extra_count);
+    let mut all_connections = tree;
+    all_connections.extend(extra_connections);
+
+    for connection in &all_connections {
+        let path = connection_path(&sectors, connection);
+        map_add_path(&mut map, &path);
+    }
+
+    map
+}
+
+// --- CONSTRUCTION DE LA CARTE
+
+/// Fonction de tracé d'une salle. 
+/// Parcourt les coordonnées occupées par la salle `Room` donnée en argument et trace les structures correspondantes sur la carte.
+/// * Sur les bords, trace les murs.
+/// * Au centre, trace le sol.
 pub fn create_room(map: &mut Map, room: &Room) {
 
     for y in room.y..room.y + room.height {
@@ -273,6 +371,14 @@ pub fn create_room(map: &mut Map, room: &Room) {
         }
 }
 
+/// Fonction de génération d'un corridor entre deux points de la carte.
+/// * Modifie en place un `&mut Vec<(usize, usize)>` qui contiendra les coordonnées des tuiles du corridor.
+/// * La fonction traite deux cas de base : horizontal et vertical. Pour des couloirs en L, elle réalise un appel récursif.
+/// # Arguments
+/// * `x_start`, `y_start` - coordonnées de départ du corridor ;
+/// * `end_x`, `end_y` - coordonnées d'arrivée du corridor ;
+/// * `horizontal_first` : `bool` - indique pour un couloir en L s'il doit être d'abord horizontal (`true`) ou vertical (`false`).
+/// * `positions` : `&mut Vec<(usize, usize)>` - le vecteur contenant les positions, modifié par l'appel de fonction.
 pub fn generate_corridor(x_start: usize, y_start: usize, end_x: usize, end_y: usize, horizontal_first: bool, positions: &mut Vec<(usize, usize)>) {
     
     if y_start == end_y {
@@ -319,47 +425,16 @@ pub fn generate_corridor(x_start: usize, y_start: usize, end_x: usize, end_y: us
 
 }
 
-pub fn generate_map() -> Map {
-    let (nb_cols, nb_rows) = grid_dimensions(2, 3, 4, 6);
-    let map_width = nb_cols * SECTOR_WIDTH;
-    let map_height = nb_rows * SECTOR_HEIGHT;
-
-    let mut sectors = generate_sectors(nb_cols, nb_rows, SECTOR_WIDTH, SECTOR_HEIGHT);
-    assign_rooms(&mut sectors);
-
-    let mut map = Map::new(map_width, map_height);
-
-    for sector in &sectors {
-        if let Some(room) = &sector.room {
-            create_room(&mut map, room);
-        }
-    }
-
-
-    let connections = generate_connections(&sectors, nb_cols, nb_rows);
-    let tree = kruskal(sectors.len(), connections.clone());
-    let remaining = connections.len() - tree.len();
-    let extra_count = (remaining + 2) / 3; // On rajoute environ un tiers des connexions restantes
-    let extra_connections = generate_extra_connections(&connections, &tree, extra_count);
-    let mut all_connections = tree;
-    all_connections.extend(extra_connections);
-
-    for connection in &all_connections {
-        let path = connection_path(&sectors, connection);
-        map_add_path(&mut map, &path);
-    }
-
-    map
-}
-
+/// Fonction générant aléatoirement des dimensions pour une salle dans un intervalle donné en argument.
 pub fn generate_room_parameters(min_width: usize, max_width: usize, min_height: usize, max_height: usize) -> (usize, usize) {
     (rand::random_range(min_width..=max_width), rand::random_range(min_height..=max_height))
 }
 
-/// Génère des dimensions aléatoires pour la grille. On définit des dimensions minimale et maximale.
-pub fn grid_dimensions(min_length: usize, max_length: usize, min_total_length: usize, max_total_length: usize) -> (usize, usize) {
+/// Génère des dimensions aléatoires pour la grille. On définit des dimensions totales minimale et maximale.
+/// * La fonction génère un couple de dimensions jusqu'à ce que celui corresponde à l'intervalle désiré.
+pub fn grid_dimensions(min_width: usize, max_width: usize, min_height: usize, max_height: usize, min_total_length: usize, max_total_length: usize) -> (usize, usize) {
     loop {
-        let (col, row) = (rand::random_range(min_length..=max_length), rand::random_range(min_length..=max_length));
+        let (col, row) = (rand::random_range(min_width..=max_width), rand::random_range(min_height..=max_height));
         let total = col * row;
 
         if (min_total_length..=max_total_length).contains(&total) {
@@ -368,7 +443,11 @@ pub fn grid_dimensions(min_length: usize, max_length: usize, min_total_length: u
     }
 }
 
-pub fn generate_sectors(nb_cols: usize, nb_rows: usize, sector_width: usize, sector_height: usize) -> Vec<Sector> {
+/// Fonction construisant le vecteur de secteurs de la carte.
+/// # Arguments
+/// * `nb_cols`, `nb_rows` : nombre de colonnes et de lignes de secteurs dans la carte. Déterminent la taille du vecteur.
+/// * `sector_width`, `sector_height` : taille de chaque secteur (unique et commune à tous). 
+fn generate_sectors(nb_cols: usize, nb_rows: usize, sector_width: usize, sector_height: usize) -> Vec<Sector> {
 
     let mut sectors = Vec::with_capacity(nb_cols * nb_rows);
 
@@ -381,9 +460,13 @@ pub fn generate_sectors(nb_cols: usize, nb_rows: usize, sector_width: usize, sec
     sectors
 }
 
+/// Assigne aléatoirement des salles aux secteurs tout en respectant la proportion minimale de 60%.
+/// * Les secteurs sont choisis en prenant une partie aléatoire du segment [0, nb_secteurs - 1].
+/// # Argument
+/// * `sectors` : `&mut [Sector]` - reçoit le vecteur contenant tous les secteurs.
 pub fn assign_rooms(sectors: &mut [Sector]) {
 
-    sectors.iter_mut().for_each(|sector| sector.room = None); // On remet tous les secteurs sans salle.
+    sectors.iter_mut().for_each(|sector| sector.room = None); // On réinitialise tous les secteurs.
 
     let min_rooms = (sectors.len() * 3 + 4) / 5; //+4 pour arrondir vers le haut
     let room_count = rand::random_range(min_rooms..=sectors.len());
@@ -399,6 +482,8 @@ pub fn assign_rooms(sectors: &mut [Sector]) {
 
 }
 
+/// Fonction permettant de placer une salle aléatoirement dans un secteur donné en s'assurant de laisser une marge intérieure suffisante.
+/// * Reçoit un secteur et des dimensions maximales de salle.
 pub fn generate_room_in_sector(sector: &Sector, min_width: usize, min_height: usize) -> Room {
 
     // On vérifie que la salle peut bien être générée
@@ -414,34 +499,28 @@ pub fn generate_room_in_sector(sector: &Sector, min_width: usize, min_height: us
     Room{x: room_x, y: room_y, width: room_width, height: room_height}
 }
 
-pub fn generate_connections(sectors: &[Sector], nb_cols: usize, nb_rows: usize) -> Vec<Connection> {
-    let mut connections = Vec::new();
+// --- IMPLÉMENTATION DE L'ALGORITHME DE KRUSKAL
 
-    for (index, sector) in sectors.iter().enumerate() {
-        let neighbors = sector.neighbor_indices(nb_cols, nb_rows);
-
-        for neighbor in neighbors {
-            // Pour créer une seule connexion par duo
-            if neighbor > index {
-                connections.push( Connection{from: index, to: neighbor, weight: rand::random_range(1..=1000)})
-            }
-        }
-    }
-        
-    connections
-}
-
+/// Algorithme de Kruskal : détermination aléatoire d'un arbre couvrant minimum pour que toutes les salles d'un étage donné soient reliées entre elles.
+/// # Arguments
+/// * `nb_sectors` - nombre total de secteurs.
+/// * `connections` : `Vec<Connection>` - Contient l'ensemble des connexions possibles entre les secteurs. 
+/// L'algorithme les classe dans l'ordre de poids croissant, puis les choisit une par une si chacune ne relie pas deux éléments d'un même groupe.
+/// Tous les secteurs seront reliés avec `nb_secteurs - 1` connexions.
 pub fn kruskal(nb_sectors: usize, mut connections: Vec<Connection>) -> Vec<Connection> {
 
     if nb_sectors <= 1 {
         return Vec::new()
     }
 
-    let mut uf = UnionFind::new(nb_sectors);
-    connections.sort_by_key(|connection| connection.weight);
-    let mut tree = Vec::new();
+    let mut uf = UnionFind::new(nb_sectors); // Initialisation de la structure Union-Find
+    connections.sort_by_key(|connection| connection.weight); // Tri par poids croissant
+    let mut tree = Vec::new(); // Initialisation de l'arbre couvrant
 
     for connection in connections {
+
+        // Si le secteur de départ et le secteur d'arrivée de la connexion ne sont pas dans le même groupe,
+        // leurs deux groupes sont fusionnés et la connexion est ajoutée à l'arbre.
         if uf.union(connection.from, connection.to) {
             tree.push(connection)
         }
@@ -454,7 +533,28 @@ pub fn kruskal(nb_sectors: usize, mut connections: Vec<Connection>) -> Vec<Conne
     tree
 }
 
-pub fn generate_extra_connections(connections: &[Connection], tree: &[Connection], mut extra_count: usize) -> Vec<Connection> {
+/// Détermine l'ensemble des connexions possibles entre les secteurs en assignant un poids aléatoire entre 1 et 1000 à chacune.
+pub fn generate_connections(sectors: &[Sector], nb_cols: usize, nb_rows: usize) -> Vec<Connection> {
+    let mut connections = Vec::new();
+
+    for (index, sector) in sectors.iter().enumerate() {
+        let neighbors = sector.neighbor_indices(nb_cols, nb_rows);
+
+        for neighbor in neighbors {
+            // Pour créer une seule connexion par duo de secteurs
+            if neighbor > index {
+                connections.push( Connection{from: index, to: neighbor, weight: rand::random_range(1..=1000)})
+            }
+        }
+    }
+        
+    connections
+}
+
+/// Fonction ajoutant des connexions supplémentaires pour qu'il n'y ait pas qu'un seul chemin empruntable.
+/// * Calcule la liste des connexions privées de l'arbre couvrant ;
+/// * Sélectionne aléatoirement un nombre donné de connexions dans les connexions restantes.
+pub fn generate_extra_connections(connections: &[Connection], tree: &[Connection], extra_count: usize) -> Vec<Connection> {
     let mut extra_connections_list: Vec<Connection> = Vec::new();
 
     
@@ -479,7 +579,7 @@ pub fn generate_extra_connections(connections: &[Connection], tree: &[Connection
     extra_connections
 }
 
-/// Détermine la direction de A à B
+/// Détermine la direction du secteur A au secteur B.
 pub fn direction_between(sector_a: &Sector, sector_b: &Sector) -> Direction {
 
     // On s'assure que les secteurs sont voisins
@@ -507,6 +607,8 @@ pub fn direction_between(sector_a: &Sector, sector_b: &Sector) -> Direction {
 }
 
 /// Détermine les coordonnées des deux points qui doivent être reliés entre deux secteurs (porte et/ou jonction)
+/// * Si une salle doit être reliée, on génère la position d'une porte dans la direction qui convient ;
+/// * Si une jonction doit être reliée, on génère la position de la jonction.
 pub fn connect_endpoints(sectors: &[Sector], connection: &Connection) -> ((usize, usize),(usize, usize)) {
     let sector_a = &sectors[connection.from];
     let sector_b = &sectors[connection.to];
@@ -527,7 +629,10 @@ pub fn connect_endpoints(sectors: &[Sector], connection: &Connection) -> ((usize
 
 }
 
-/// Permet de s'assurer que les couloirs ne longent pas les murs 
+/// Fonction qui rajoute des points par lesquels les corridors doivent passer au niveau des secteurs.
+/// L'objectif est d'empêcher que les couloirs traversent des murs ou des salles.
+/// * Les deux points sont générés de part et d'autre de la frontière ;
+/// * Leur position est calculée en moyennant la position de départ des corridors `start_a` et `start_b`.
 pub fn sector_border_points(sector_a: &Sector, sector_b: &Sector, start_a: (usize, usize), start_b: (usize, usize)) -> ((usize, usize), (usize, usize)) {
     let direction = direction_between(sector_a, sector_b);
 
@@ -554,6 +659,8 @@ pub fn sector_border_points(sector_a: &Sector, sector_b: &Sector, start_a: (usiz
     }
 }
 
+/// fonction permettant de relier le point de départ d'un corridor (porte ou jonction) au point de bordure.
+/// Elle fait appel pour cela à `generate_corridor`.
 pub fn sector_corridor_path(start: (usize, usize), border: (usize, usize), direction: Direction) -> Vec<(usize, usize)> {
 
     let horizontal_first = match direction {
@@ -570,7 +677,11 @@ pub fn sector_corridor_path(start: (usize, usize), border: (usize, usize), direc
     positions
 }
 
-/// Permet de relier les deux chemins partant de deux secteurs voisins
+/// Fonction reliant les deux chemins partant de deux secteurs voisins.
+/// # Processus
+/// * Détermination des secteurs de départ et d'arrivée et la direction de l'un à l'autre ;
+/// * Détermination des points de départ et d'arrivée du corridor, ainsi que des points intermédiaires ;
+/// * Détermination des deux corridors à joindre, puis ajout de l'un à l'autre.
 pub fn connection_path(sectors: &[Sector], connection: &Connection) -> Vec<(usize, usize)>{
     let sector_a = &sectors[connection.from];
     let sector_b = &sectors[connection.to];
@@ -585,14 +696,15 @@ pub fn connection_path(sectors: &[Sector], connection: &Connection) -> Vec<(usiz
 
     let mut path_b = sector_corridor_path(start_b, border_b, direction.opposite());
 
-    path_b.reverse(); // On veut parcourir de A à B
+    path_b.reverse(); // On veut parcourir le chemin de A à B
     path_a.extend(path_b); // On ajoute la partie de B à celle de A
     path_a.dedup(); // Supprime les éléments consécutifs doublons
 
     path_a
 }
 
-/// Permet d'appliquer les chemins à une carte
+/// Fonction traçant les tuiles relatives à un corridor donné.
+/// * Pour les tuiles aux extrémités, si la carte y affiche un mur, il est remplacé par une porte.
 pub fn map_add_path(map: &mut Map, path: &[(usize, usize)]) {
     for (i, &(x, y)) in path.iter().enumerate() {
         let is_endpoint = i == 0 || i + 1 == path.len();
@@ -616,6 +728,13 @@ pub fn map_add_path(map: &mut Map, path: &[(usize, usize)]) {
     }
 }
 
+
+/*
+=====
+TESTS
+=====
+*/
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -632,9 +751,9 @@ mod tests {
         assert_eq!(map.height(), 6);
         assert_eq!(map.tile_at(0, 0), Some(Tile::Rock));
         assert_eq!(map.tile_at(15, 20), None);
-        assert!(room1.fits_map(&map));
-        assert!(!room2.fits_map(&map));
-        assert!(!room3.fits_map(&map));
+        assert!(room1._fits_map(&map));
+        assert!(!room2._fits_map(&map));
+        assert!(!room3._fits_map(&map));
     }
 
     #[test]
@@ -654,7 +773,7 @@ mod tests {
         assert_eq!(Tile::RoomFloor.to_char(), '.');
         assert_eq!(Tile::Corridor.to_char(), '#');
         assert_eq!(Tile::Door.to_char(), '+');
-        assert_eq!(Tile::StairCase.to_char(), '%');
+        assert_eq!(Tile::_StairCase.to_char(), '%');
     }
 
     #[test]
