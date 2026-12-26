@@ -2,26 +2,26 @@ use crate::map::Map ;
 use crate::map::Tile ;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum WeaponType {
+pub enum WeaponType {
     Sword, Spear, Whip, Wand, Bow, Fist, Book,
 } 
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum ArmorType{
+pub enum ArmorType{
     Helmet, Chestplate, Pants, Boots, Amulet, Ring,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Effect {
+pub enum Effect {
     Fire, Freeze, Poison, Aura, Piche, Strength,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Class {
+pub enum Class {
     Player, Cockroach, Rat, DustCloud, Picheur, Straaleur, Bencheur, MarieChristine, Squeleton, Kataphile, Gardien, Maid, 
 }
 
-struct Weapon {
+pub struct Weapon {
     name: String,
     weapon_type: WeaponType,
     range: usize,
@@ -102,7 +102,7 @@ impl Weapon {
 }
 
 
-struct Armor{
+pub struct Armor{
     name: String,
     armor_type: ArmorType,
     defence: usize,
@@ -163,7 +163,7 @@ impl Armor{
     }
 }
 
-struct Entity {
+pub struct Entity {
     x: usize,
     y: usize,
     alive : bool,
@@ -251,6 +251,37 @@ impl Entity {
 
     pub fn is_coward(&self) -> bool {
         self.is_coward
+    }
+}
+
+//setteurs
+impl Entity {
+    pub fn set_x(&mut self, x: usize) {
+        self.x = x;
+    }
+
+    pub fn set_y(&mut self, y: usize) {
+        self.y = y;
+    }
+
+    pub fn set_max_health(&mut self, max_health: usize) {
+        self.max_health = max_health;
+    }
+
+    pub fn set_health(&mut self, health: usize) {
+        self.health = health;
+    }
+
+    pub fn set_damage(&mut self, damage: usize) {
+        self.damage = damage;
+    }
+
+    pub fn set_defence(&mut self, defence: usize) {
+        self.defence = defence;
+    }
+
+    pub fn set_held_weapon(&mut self, weapon: Weapon) {
+        self.held_weapon = weapon;
     }
 }
 
@@ -362,9 +393,23 @@ mod tests {
         );
 
         player.attack(&mut enemy);
-
         assert_eq!(enemy.health(), 17);
+        enemy.heal(3);
+        assert_eq!(enemy.health(),20);
     }
+
+    #[test]
+    fn test_effect() {
+        let mut enemy = Entity::new(
+            0, 0, 20, 0, 1,
+            Class::Cockroach,
+            String::from("Cafard"), false, true
+        );
+
+        enemy.add_effect(&Effect::Fire);
+        assert_eq!(enemy.effects(), vec![Effect::Fire]);
+    }
+
 }
 
 
