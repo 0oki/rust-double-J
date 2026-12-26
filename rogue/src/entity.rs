@@ -1,33 +1,36 @@
+use crate::map::Map ;
+use crate::map::Tile ;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-
-use crate::map::Map
-use crate::map::Tile
-
-enum Weapon_type {
+enum WeaponType {
     Sword, Spear, Whip, Wand, Bow, Fist, Book,
-}
+} 
 
-enum Armor_type{
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ArmorType{
     Helmet, Chestplate, Pants, Boots, Amulet, Ring,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Effect {
     Fire, Freeze, Poison, Aura, Piche, Strength,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Class {
-    Player, Cockroach, Rat, Dust_cloud, Picheur, Straaleur, Bencheur, Marie_christine, Squeleton, Kataphile, Gardien, Maid, 
+    Player, Cockroach, Rat, DustCloud, Picheur, Straaleur, Bencheur, MarieChristine, Squeleton, Kataphile, Gardien, Maid, 
 }
 
 struct Weapon {
     name: String,
-    weapon_type: Weapon_type,
+    weapon_type: WeaponType,
     range: usize,
     // zone:  implémenter des dégats de zone pour le fouet par exemple?
+    // knockback: 
     damage: usize,
-    crit_chance: float32,
+    crit_chance: f64,
     price: usize,
-    effects: Vec<Effects>, //effets appliqués par l'objet sur sa cible
+    effects: Vec<Effect>, //effets appliqués par l'objet sur sa cible
 }
 
 //getteurs
@@ -36,7 +39,7 @@ impl Weapon {
         &self.name
     }
 
-    pub fn weapon_type(&self) -> &Weapon_type {
+    pub fn weapon_type(&self) -> &WeaponType {
         &self.weapon_type
     }
 
@@ -48,7 +51,7 @@ impl Weapon {
         self.damage
     }
 
-    pub fn crit_chance(&self) -> float32 {
+    pub fn crit_chance(&self) -> f64 {
         self.crit_chance
     }
 
@@ -56,29 +59,52 @@ impl Weapon {
         self.price
     }
 
-    pub fn effects(&self) -> &[Effects] {
+    pub fn effects(&self) -> &[Effect] {
         &self.effects
     }
 }
 
 //methodes
-impl Weapon{
-    pub fn new(name: String, weapon_type: Weapon_type, range: usize, damage: usize, crit_chance: float32, price: usize, effects: Vec<Effects>) -> Self {
-        self {
-            name, weapon_type, range, damage, crit_chance, price, effects
+impl Weapon {
+    pub fn new(
+        name: String,
+        weapon_type: WeaponType,
+        range: usize,
+        damage: usize,
+        crit_chance: f64,
+        price: usize,
+        effects: Vec<Effect>, 
+    ) -> Self {
+        Self {
+            name,
+            weapon_type,
+            range,
+            // zone: implémenter des dégats de zone pour le fouet par exemple?
+            // knockback:
+            damage,
+            crit_chance,
+            price,
+            effects,
         }
     }
 
     pub fn new_fist() -> Self {
-        self {
-            "Fist".to_char(), Weapon_type::Fist, 1 , 0 , 0.1 , 0 , Vec::new()
+        Self {
+            name: String::from("Fist"),
+            weapon_type: WeaponType::Fist,
+            range: 1,
+            damage: 1,
+            crit_chance: 0.1,
+            price: 0,
+            effects: Vec::new(),
         }
     }
 }
 
+
 struct Armor{
     name: String,
-    armor_type: Armor_type,
+    armor_type: ArmorType,
     defence: usize,
     effects: Vec<Effect>,
     price: usize
@@ -91,7 +117,7 @@ impl Armor {
         &self.name
     }
 
-    pub fn armor_type(&self) -> &Armor_type {
+    pub fn armor_type(&self) -> &ArmorType {
         &self.armor_type
     }
 
@@ -104,27 +130,36 @@ impl Armor {
         self.price
     }
 
-    pub fn effects(&self) -> &[Effects] {
+    pub fn effects(&self) -> &[Effect] {
         &self.effects
     }
 }
 
 //methodes
 impl Armor{
-    pub fn new(name: String, armor_type: Armor_type, defence: usize, effects: Vec<Effect>, price: usize) -> Self {
-        self {
+    pub fn new(name: String, armor_type: ArmorType, defence: usize, effects: Vec<Effect>, price: usize) -> Self {
+        Self {
             name, armor_type, defence, effects, price
         }
     }
 
-    pub fn new_naked (armor_type: Armor_type) -> Self {
-        self {
-            "Naked".to_string(), armor_type, 0, Vec::new(), 0
+    pub fn new_naked(armor_type: ArmorType) -> Self {
+        Self {
+            name: String::from("Naked"),
+            armor_type: armor_type,
+            defence: 0,
+            effects: Vec::new(),
+            price: 0,
         }
     }
 
-    pub fn naked_set () -> [self, 6]{
-        [new_naked(Helmet), new_naked(Chestplate), new_naked(Pants), new_naked(Boots), new_naked(Amulet), new_naked(Ring)]
+    pub fn naked_set() -> [Self; 6]{
+        [Armor::new_naked(ArmorType::Helmet),
+        Armor::new_naked(ArmorType::Chestplate),
+        Armor::new_naked(ArmorType::Pants),
+        Armor::new_naked(ArmorType::Boots),
+        Armor::new_naked(ArmorType::Amulet),
+        Armor::new_naked(ArmorType::Ring)]
     }
 }
 
@@ -133,23 +168,19 @@ struct Entity {
     y: usize,
     alive : bool,
     max_health : usize,
-    defence: usize, //défence de base plus celle de l'armure
-    damage: usize, //dégats de base plus ceux de l'arme active
+    defence: usize, //défence de base, armure traitée a part
+    damage: usize, //dégats de base, arme traitée a part
     effects: Vec<Effect>,
     weapon_inventory: Vec<Weapon>,
     armor_inventory: Vec<Armor>,
     held_weapon: Weapon,
-    wore_armor: [Armor, 6]
+    wore_armor: [Armor; 6],
     health: usize,
     class: Class,
     on_tile : Tile,
-
-    //uniquement pour le joueur
-    name: Option<String>,
-
-    //uniquement pour les npc
-    is_friendly: Option<bool>,
-    is_coward: Option<bool>,
+    name: String,
+    is_friendly: bool, //true pour le joueur
+    is_coward: bool, //false pour le joueur :)
 }
 
 //getteurs
@@ -194,7 +225,7 @@ impl Entity {
         &self.held_weapon
     }
 
-    pub fn wore_armor (&self) -> &[Armor, 6] {
+    pub fn wore_armor (&self) -> &[Armor; 6] {
         &self.wore_armor
     }
 
@@ -207,31 +238,31 @@ impl Entity {
     }
 
     pub fn on_tile(&self) -> &Tile {
-        &self.Tile
+        &self.on_tile
     }
 
-    pub fn name(&self) -> Option<&str> {
-        self.name.as_deref() //transforme Option<str> en Option<&str>
+    pub fn name(&self) -> &str {
+        &self.name
     }
 
-    pub fn is_friendly(&self) -> Option<bool> {
+    pub fn is_friendly(&self) -> bool {
         self.is_friendly
     }
 
-    pub fn is_coward(&self) -> Option<bool> {
+    pub fn is_coward(&self) -> bool {
         self.is_coward
     }
 }
 
 //methodes
 impl Entity {
-    pub fn new (x : usize, y:usize, max_health: usize , defence: usize , class: Class, name: Option<String>, is_friendly: Option<bool>,
-     is_coward: Option<bool>) -> Self {
+    pub fn new (x : usize, y:usize, max_health: usize , defence: usize ,damage:usize, class: Class, name: String, is_friendly: bool,
+     is_coward: bool) -> Self {
     //defence et damage seront les stats de base de l'entité
-        self {
+        Self {
             x: x,
             y: y,
-            alive: True,
+            alive: true,
             max_health : max_health,
             defence: defence,
             damage: damage,
@@ -239,84 +270,102 @@ impl Entity {
             weapon_inventory: Vec::new(),
             armor_inventory: Vec::new(),
             held_weapon: Weapon::new_fist(),
-            wore_armor: Armor::new_naked(),
+            wore_armor: Armor::naked_set(),
             health: max_health,
             class: class,
-            on_tile : RoomFloor,
-
-            //uniquement pour le joueur
+            on_tile : Tile::RoomFloor,
             name: name,
-
-            //uniquement pour les npc
             is_friendly: is_friendly,
-            is_coward: is_coward
+            is_coward: is_coward,
         }
     }
 
-    pub fn move_up (&mut self, map : &mut Vec<Vec<Tile>>) {
-        if map.tile_at(self.x , self.y - 1) = Some(RoomFloor) {
-            map[self.x][self.y] = self.on_tile;
-            self.y = self.y - 1 ;
-            self.on_tile = map[self.x][self.y] ;
-            map[self.x][self.y] = Tile::Entity ;
+    pub fn move_up (&mut self, map : &mut Map) {
+        if map.tile_at(self.x() , self.y() - 1) == Some(Tile::RoomFloor) {
+            let _ = map.set_tile(self.x(),self.y(),*self.on_tile());
+            self.y = self.y() - 1 ;
+            self.on_tile = map.tile_at(self.x(),self.y()).unwrap() ;
+            let _ = map.set_tile(self.x(),self.y(),Tile::Entity) ;
         } ;
     }
-    pub fn move_down (&mut self, map : &mut Vec<Vec<Tile>>) {
-        if map.tile_at(self.x , self.y + 1) = Some(RoomFloor) {
-            map[self.x][self.y] = self.on_tile;
-            self.y = self.y + 1 ;
-            self.on_tile = map[self.x][self.y] ;
-            map[self.x][self.y] = Tile::Entity ;
+    pub fn move_down (&mut self, map : &mut Map) {
+        if map.tile_at(self.x() , self.y() + 1) == Some(Tile::RoomFloor) {
+            let _ = map.set_tile(self.x(),self.y(),*self.on_tile());
+            self.y = self.y() + 1 ;
+            self.on_tile = map.tile_at(self.x(),self.y()).unwrap() ;
+            let _ = map.set_tile(self.x(),self.y(),Tile::Entity) ;
         } ;
     }
-    pub fn move_right (&mut self, map : &mut Vec<Vec<Tile>>) {
-        if map.tile_at(self.x + 1, self.y) = Some(RoomFloor) {
-            map[self.x][self.y] = self.on_tile;
-            self.x = self.x + 1 ;
-            self.on_tile = map[self.x][self.y] ;
-            map[self.x][self.y] = Tile::Entity ;
+    pub fn move_right (&mut self, map : &mut Map) {
+        if map.tile_at(self.x() + 1, self.y()) == Some(Tile::RoomFloor) {
+            let _ = map.set_tile(self.x(),self.y(),*self.on_tile());
+            self.x = self.x() + 1 ;
+            self.on_tile = map.tile_at(self.x(),self.y()).unwrap() ;
+            let _ = map.set_tile(self.x(),self.y(),Tile::Entity) ;
         } ;
     }
-    pub fn move_left (&mut self, map : &mut Vec<Vec<Tile>>) {
-        if map.tile_at(self.x - 1  , self.y ) = Some(RoomFloor) {
-            map[self.x][self.y] = self.on_tile;
-            self.x = self.x - 1 ;
-            self.on_tile = map[self.x][self.y] ;
-            map[self.x][self.y] = Tile::Entity ;
+    pub fn move_left (&mut self, map : &mut Map) {
+        if map.tile_at(self.x() - 1  , self.y() ) == Some(Tile::RoomFloor) {
+            let _ = map.set_tile(self.x(),self.y(),*self.on_tile());
+            self.x = self.x() - 1 ;
+            self.on_tile = map.tile_at(self.x(),self.y()).unwrap() ;
+            let _ = map.set_tile(self.x(),self.y(),Tile::Entity) ;
         } ;
     }
 
     pub fn take_damage (&mut self, damage: usize) {
-        self.health = self.health.saturating_sub( damage ) ;
-        if self.health = 0 {
+        self.health = self.health().saturating_sub( damage ) ;
+        if self.health() == 0 {
             self.alive = false ;
         } ;
     }
 
     pub fn add_effect(&mut self, e: &Effect) {
         if self.effects.contains(e) {} else {
-            self.effects.append(*e) ;
+            self.effects.push(*e) ;
         } ;
     }
 
-    pub fn attack(&self, enemy : &mut Entity) {
-        let mut damage = self.damage() ;
+    pub fn attack(&self, target : &mut Entity) {
+        let mut damage = self.damage() + self.held_weapon().damage() ;
         if rand::random_bool(self.held_weapon().crit_chance()) {
             damage = (damage * 10) / 7 ;
         } else {} ;
-        enemy.take_damage( 1 + (damage * (10000/(100+150*enemy.defence()/damage))) /100 ) ;
-        for e in &self.held_weapon().effects() {
-            enemy.add_effect(&e) ;
+        target.take_damage( 1 + (damage * (10000/(100+150*target.defence()/damage))) /100 ) ;
+        for e in self.held_weapon().effects() {
+            target.add_effect(&e) ;
         } ;
         
     }
 
     pub fn heal(&mut self, hp: usize) {
-        self.health = max( self.max_health , self.health + hp) ;
+        self.health = std::cmp::max( self.max_health() , self.health() + hp) ;
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
 
+    #[test]
+    fn test_attack() {
+        let player = Entity::new(
+            0, 0, 100, 0, 1,
+            Class::Player,
+            String::from("Joueur"), true, false
+        );
+
+        let mut enemy = Entity::new(
+            0, 0, 20, 0, 1,
+            Class::Cockroach,
+            String::from("Cafard"), false, true
+        );
+
+        player.attack(&mut enemy);
+
+        assert_eq!(enemy.health(), 17);
+    }
+}
 
 
 
