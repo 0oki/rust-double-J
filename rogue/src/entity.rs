@@ -91,6 +91,7 @@ impl Weapon {
         }
     }
 
+    ///crée un poing, sert d'arme de base
     pub fn new_fist() -> Self {
         Self {
             name: String::from("Fist"),
@@ -146,6 +147,7 @@ impl Armor{
         }
     }
 
+    ///crée une pièce d'armure nue
     pub fn new_naked(armor_type: ArmorType) -> Self {
         Self {
             name: {
@@ -165,6 +167,7 @@ impl Armor{
         }
     }
 
+    ///crée le set de base, l'armure sans armure
     pub fn naked_set() -> [Self; 6]{
         [Armor::new_naked(ArmorType::Helmet),
         Armor::new_naked(ArmorType::Chestplate),
@@ -320,6 +323,7 @@ impl Entity {
         self.held_weapon = weapon;
     }
 
+    ///remplace l'armure équipée par l'armure en argument et la range dans l'inventaire. Attention: ne retire pas l'armure en argument de l'inventaire.
     pub fn replace_armor(&mut self, armor:&Armor) {
         match armor.armor_type() {
             ArmorType::Helmet => {let old_armor = self.wore_armor[0].clone(); self.wore_armor[0] = armor.clone(); self.armor_inventory.push(old_armor);},
@@ -358,6 +362,7 @@ impl Entity {
         }
     }
 
+    ///bouge l'entité d'une case vers le haut si possible et modifie la carte en conséquence.
     pub fn move_up (&mut self, map : &mut Map) {
         if map.tile_at(self.x() , self.y() - 1) == Some(Tile::RoomFloor) {
             let _ = map.set_tile(self.x(),self.y(),*self.on_tile());
@@ -366,6 +371,7 @@ impl Entity {
             let _ = map.set_tile(self.x(),self.y(),Tile::Entity) ;
         } ;
     }
+    ///bouge l'entité d'une case vers le bas si possible et modifie la carte en conséquence.
     pub fn move_down (&mut self, map : &mut Map) {
         if map.tile_at(self.x() , self.y() + 1) == Some(Tile::RoomFloor) {
             let _ = map.set_tile(self.x(),self.y(),*self.on_tile());
@@ -374,6 +380,7 @@ impl Entity {
             let _ = map.set_tile(self.x(),self.y(),Tile::Entity) ;
         } ;
     }
+    ///bouge l'entité d'une case vers la droite si possible et modifie la carte en conséquence.
     pub fn move_right (&mut self, map : &mut Map) {
         if map.tile_at(self.x() + 1, self.y()) == Some(Tile::RoomFloor) {
             let _ = map.set_tile(self.x(),self.y(),*self.on_tile());
@@ -382,6 +389,7 @@ impl Entity {
             let _ = map.set_tile(self.x(),self.y(),Tile::Entity) ;
         } ;
     }
+    ///bouge l'entité d'une case vers la gauche si possible et modifie la carte en conséquence.
     pub fn move_left (&mut self, map : &mut Map) {
         if map.tile_at(self.x() - 1  , self.y() ) == Some(Tile::RoomFloor) {
             let _ = map.set_tile(self.x(),self.y(),*self.on_tile());
@@ -391,6 +399,7 @@ impl Entity {
         } ;
     }
 
+    ///retire les points de vie en argument à l'entité, la tue si besoin
     pub fn take_damage (&mut self, damage: usize) {
         self.health = self.health().saturating_sub( damage ) ;
         if self.health() == 0 {
@@ -398,12 +407,14 @@ impl Entity {
         } ;
     }
 
+    ///ajoute un effect au joueur s'il ne l'a pas déjà
     pub fn add_effect(&mut self, e: &Effect) {
         if self.effects.contains(e) {} else {
             self.effects.push(*e) ;
         } ;
     }
 
+    ///permet à une entité d'en attaquer une autre
     pub fn attack(&self, target : &mut Entity) {
         let mut damage = self.damage() + self.held_weapon().damage() ;
         if rand::random_bool(self.held_weapon().crit_chance()) {
@@ -416,6 +427,7 @@ impl Entity {
         
     }
 
+    ///rends de la vie à une entité, dans la mesure de max_life
     pub fn heal(&mut self, hp: usize) {
         self.health = std::cmp::max( self.max_health() , self.health() + hp) ;
     }
@@ -468,7 +480,8 @@ mod tests {
         let good_helm = Armor::new(String::from("good_helm"), ArmorType::Helmet, 10, Vec::new(), 20);
 
         player.replace_armor(&good_helm);
-        assert_eq!(player.helmet().defence(), good_helm.defence())
+        assert_eq!(player.helmet().defence(), good_helm.defence());
+        assert_eq!(player.armor_inventory(), &vec![Armor::new_naked(ArmorType::Helmet)])
     }
 
     #[test]
