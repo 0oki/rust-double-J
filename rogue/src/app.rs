@@ -6,6 +6,7 @@ use ratatui::DefaultTerminal;
 use ratatui::crossterm::event::{self, KeyCode};
 use ratatui::layout::{Constraint, Layout};
 use crate::map::{Map, generate_map};
+use crate::entity::{Entity};
 
 pub struct App {
     state: i16,
