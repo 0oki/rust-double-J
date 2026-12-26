@@ -1,8 +1,5 @@
 use rand::seq::IndexedRandom;
-
-// Dimensions des secteurs. Détermine les dimensions de la carte.
-const SECTOR_WIDTH: usize = 18;
-const SECTOR_HEIGHT: usize = 9;
+use crate::dungeon::{LevelConfig};
 
 /*
 =================================
@@ -308,12 +305,19 @@ FONCTIONS
 /// * Tracé des salles ;
 /// * Génération des connections entre secteurs avec l'algorithme de Kruskal, ajout de connections supplémentaires ;
 /// * Tracé des corridors entre les secteurs.
-pub fn generate_map() -> Map {
-    let (nb_cols, nb_rows) = grid_dimensions(2, 3, 4, 6);
-    let map_width = nb_cols * SECTOR_WIDTH;
-    let map_height = nb_rows * SECTOR_HEIGHT;
+pub fn generate_map(level: &LevelConfig) -> Map {
+    let (nb_cols, nb_rows) = grid_dimensions(
+        level.min_cols, 
+        level.max_cols,
+        level.min_rows, 
+        level.max_rows, 
+        level.min_cols * level.min_rows,
+         level.max_cols * level.max_rows
+        );
+    let map_width = nb_cols * level.sector_width;
+    let map_height = nb_rows * level.sector_height;
 
-    let mut sectors = generate_sectors(nb_cols, nb_rows, SECTOR_WIDTH, SECTOR_HEIGHT);
+    let mut sectors = generate_sectors(nb_cols, nb_rows, level.sector_width, level.sector_height);
     assign_rooms(&mut sectors);
 
     let mut map = Map::new(map_width, map_height);
@@ -328,7 +332,7 @@ pub fn generate_map() -> Map {
     let connections = generate_connections(&sectors, nb_cols, nb_rows);
     let tree = kruskal(sectors.len(), connections.clone());
     let remaining = connections.len() - tree.len();
-    let extra_count = (remaining + 2) / 3; // On rajoute environ un tiers des connexions restantes
+    let extra_count = (remaining * level.extra_count) / 100; // On rajoute environ un tiers des connexions restantes
     let extra_connections = generate_extra_connections(&connections, &tree, extra_count);
     let mut all_connections = tree;
     all_connections.extend(extra_connections);
@@ -428,9 +432,9 @@ pub fn generate_room_parameters(min_width: usize, max_width: usize, min_height: 
 
 /// Génère des dimensions aléatoires pour la grille. On définit des dimensions totales minimale et maximale.
 /// * La fonction génère un couple de dimensions jusqu'à ce que celui corresponde à l'intervalle désiré.
-pub fn grid_dimensions(min_length: usize, max_length: usize, min_total_length: usize, max_total_length: usize) -> (usize, usize) {
+pub fn grid_dimensions(min_width: usize, max_width: usize, min_height: usize, max_height: usize, min_total_length: usize, max_total_length: usize) -> (usize, usize) {
     loop {
-        let (col, row) = (rand::random_range(min_length..=max_length), rand::random_range(min_length..=max_length));
+        let (col, row) = (rand::random_range(min_width..=max_width), rand::random_range(min_height..=max_height));
         let total = col * row;
 
         if (min_total_length..=max_total_length).contains(&total) {
@@ -483,12 +487,12 @@ pub fn assign_rooms(sectors: &mut [Sector]) {
 pub fn generate_room_in_sector(sector: &Sector, min_width: usize, min_height: usize) -> Room {
 
     // On vérifie que la salle peut bien être générée
-    assert!(sector.width >= min_width + 4);
-    assert!(sector.height >= min_height + 4);
+    assert!(sector.width >= min_width + 2);
+    assert!(sector.height >= min_height + 2);
 
-    let (room_width, room_height) = generate_room_parameters(min_width, sector.width - 4, min_height, sector.height - 4);
-    let (x_min, x_max) = (sector.x() + 2, sector.x() + sector.width - room_width - 2);
-    let (y_min, y_max) = (sector.y() + 2, sector.y() + sector.height - room_height - 2);
+    let (room_width, room_height) = generate_room_parameters(min_width, sector.width - 2, min_height, sector.height - 2);
+    let (x_min, x_max) = (sector.x() + 1, sector.x() + sector.width - room_width - 1);
+    let (y_min, y_max) = (sector.y() + 1, sector.y() + sector.height - room_height - 1);
 
     let (room_x, room_y) = (rand::random_range(x_min..=x_max), rand::random_range(y_min..=y_max));
 

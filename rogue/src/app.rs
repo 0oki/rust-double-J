@@ -5,12 +5,13 @@ use ratatui::widgets::{Block, Paragraph, Wrap};
 use ratatui::DefaultTerminal;
 use ratatui::crossterm::event::{self, KeyCode};
 use ratatui::layout::{Constraint, Layout};
-use crate::map::{Map, generate_map};
+use crate::map::{generate_map};
+use crate::dungeon::{DungeonLevel, LevelConfig};
 
 pub struct App {
     state: i16,
     exit: bool,
-    map: Map,
+    current_level: DungeonLevel,
 }
 
 impl App {
@@ -27,12 +28,27 @@ impl App {
 
     pub fn new() -> Self {
 
-        let map = generate_map();
+        let level = LevelConfig{
+            sector_width: 12, 
+            sector_height: 8,
+            min_cols: 3,
+            max_cols: 4,
+            min_rows: 2,
+            max_rows: 3,
+            extra_count: 3,
+        };
+
+        let map = generate_map(&level);
+
+        let dungeon = DungeonLevel{
+            floor: 0,
+            map: map,
+        };
 
         Self {
             state: 0,
             exit: false,
-            map:map,
+            current_level: dungeon,
         }
 
     }
@@ -80,8 +96,8 @@ impl App {
 
     fn draw_default_screen(&mut self, frame: &mut Frame) {
 
-        let map_width = self.map.width() as u16 + 2;
-        let map_height = self.map.height() as u16 + 2;
+        let map_width = self.current_level.map.width() as u16 + 2;
+        let map_height = self.current_level.map.height() as u16 + 2;
 
         // Draws the default screen if state equals 0.
         let [header, body, footer] = Layout::vertical([
@@ -104,7 +120,7 @@ impl App {
 
         frame.render_widget(Block::bordered(), header);
 
-        let paragraph = Paragraph::new(self.map.render_text())
+        let paragraph = Paragraph::new(self.current_level.map.render_text())
             .block(Block::bordered().title("Map"));
         frame.render_widget(paragraph, centered_map);
 
