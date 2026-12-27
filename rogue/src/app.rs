@@ -4,7 +4,6 @@ use ratatui::style::{Color, Style};
 use ratatui::DefaultTerminal;
 use ratatui::crossterm::event::{self, KeyCode};
 use ratatui::layout::{Constraint, Layout};
-use crate::entity::{Entity};
 use crate::map::{generate_map};
 use crate::dungeon::{DungeonLevel, LevelConfig};
 use crate::app_state::{Screen, PauseMenuState, PauseTab, MainMenuState};
@@ -160,7 +159,7 @@ impl App {
     /// Fonction activant l'action du joueur selon sa sélection sur l'onglet Option du menu pause.
     fn activate_pause_selection(&mut self) {
         if self.pause_menu.active_tab == PauseTab::Options {
-            match self.pause_menu.selected_index {
+            match self.pause_menu.current_index() {
                 0 => {
                     self.screen = Screen::Playing
                 }
@@ -289,7 +288,7 @@ impl App {
                 ];
 
                 let mut list_state = ListState::default();
-                list_state.select(Some(self.pause_menu.selected_index));
+                list_state.select(Some(self.pause_menu.current_index()));
 
                 let list = List::new(options)
                     .block(Block::bordered().title("Options"))

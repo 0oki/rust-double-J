@@ -50,7 +50,10 @@ impl PauseTab {
 // `struct` permettant de garder en mémoire la dernière position dans le menu pause.
 pub struct PauseMenuState {
     pub active_tab: PauseTab,
-    pub selected_index: usize,
+    pub weapon_index: usize,
+    pub armor_index: usize,
+    pub item_index: usize,
+    pub option_index: usize,
 }
 
 impl PauseMenuState {
@@ -58,44 +61,86 @@ impl PauseMenuState {
     pub fn new() -> Self {
         Self {
             active_tab: PauseTab::Weapons,
-            selected_index: 0,
+            weapon_index: 0,
+            armor_index: 0,
+            item_index: 0,
+            option_index: 0,
         }
     }
 
     pub fn next_tab(&mut self) {
         self.active_tab = self.active_tab.next();
-        self.selected_index = 0;
     }
 
     pub fn previous_tab(&mut self) {
         self.active_tab = self.active_tab.previous();
-        self.selected_index = 0;
     }
 
     pub fn next_item(&mut self, item_count: usize) {
 
+        let index = self.current_index_mut();
+
         if item_count == 0 {
-            self.selected_index = 0;
+            *index = 0;
             return;
         }
 
-        self.selected_index = (self.selected_index + 1) % item_count;
+        *index = (*index % item_count + 1) % item_count;
     }
 
     pub fn previous_item(&mut self, item_count: usize) {
 
+        let index = self.current_index_mut();
+
         if item_count == 0 {
-            self.selected_index = 0;
+            *index = 0;
             return;
         }
 
-        if self.selected_index == 0 {
-            self.selected_index = item_count - 1;
+        let current = *index % item_count;
+
+        *index = if current == 0 {
+            item_count - 1
         } else {
-            self.selected_index -= 1;
-        }
+            *index - 1
+        };
 
     }
+
+    pub fn current_index_mut(&mut self) -> &mut usize {
+        match self.active_tab {
+            PauseTab::Weapons => {
+                &mut self.weapon_index
+            }
+            PauseTab::Armor => {
+                &mut self.armor_index
+            }
+            PauseTab::Items => {
+                &mut self.item_index
+            }
+            PauseTab::Options => {
+                &mut self.option_index
+            }
+        }
+    }
+
+    pub fn current_index(&self) -> usize {
+        match self.active_tab {
+            PauseTab::Weapons => {
+                self.weapon_index
+            }
+            PauseTab::Armor => {
+                self.armor_index
+            }
+            PauseTab::Items => {
+                self.item_index
+            }
+            PauseTab::Options => {
+                self.option_index
+            }
+        }
+    }
+
 }
 
 #[derive(Debug, Clone)]
@@ -168,17 +213,40 @@ mod tests {
         let mut state = PauseMenuState::new();
 
         state.next_item(3);
-        assert_eq!(state.selected_index, 1);
+        assert_eq!(state.current_index(), 1);
 
         state.next_item(3);
         state.next_item(3);
-        assert_eq!(state.selected_index, 0);
+        assert_eq!(state.current_index(), 0);
 
         state.previous_item(3);
-        assert_eq!(state.selected_index, 2);
+        assert_eq!(state.current_index(), 2);
 
         state.previous_item(0);
-        assert_eq!(state.selected_index, 0);
+        assert_eq!(state.current_index(), 0);
+    }
+
+    #[test]
+    fn test_independent_tab_indices() {
+        let mut state = PauseMenuState::new();
+
+        // On sélectionne le troisième élément des armes.
+        state.next_item(3);
+        state.next_item(3);
+
+        assert_eq!(state.current_index(), 2);
+
+        // On passe aux armures.
+        state.next_tab();
+        assert_eq!(state.current_index(), 0);
+
+        // On avance dans les armures.
+        state.next_item(4);
+        assert_eq!(state.current_index(), 1);
+
+        // On revient aux armes : l'index est conservé.
+        state.previous_tab();
+        assert_eq!(state.current_index(), 2);
     }
 
 }
