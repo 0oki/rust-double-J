@@ -1,5 +1,5 @@
 //choses à implémenter:
-//level, knockback, zone damage, failure_chance
+//knockback, zone damage, failure_chance, awake, stealth, esquive
 
 use crate::map::Map ;
 use crate::map::Tile ;
@@ -34,7 +34,8 @@ pub struct Weapon {
     damage: usize,
     crit_chance: f64,
     price: usize,
-    effects: Vec<Effect>, //effets appliqués par l'objet sur sa cible
+    effects: Vec<Effect>, //effets appliqués par l'objet sur sa cible,
+    level: usize,
 }
 
 //getteurs
@@ -66,6 +67,41 @@ impl Weapon {
     pub fn effects(&self) -> &[Effect] {
         &self.effects
     }
+
+    pub fn level(&self) -> usize {
+        self.level
+    }
+}
+
+//with_
+impl Weapon {
+    pub fn with_name(self, name: String) -> Self {
+        Self::new(name, self.weapon_type, self.range, self.damage, self.crit_chance, self.price, self.effects, self.level)
+    }
+
+    pub fn with_type(self, weapon_type: WeaponType) -> Self {
+        Self::new(self.name, weapon_type, self.range, self.damage, self.crit_chance, self.price, self.effects, self.level)
+    }
+
+    pub fn with_range(self, range: usize) -> Self {
+        Self::new(self.name, self.weapon_type, range, self.damage, self.crit_chance, self.price, self.effects, self.level)
+    }
+
+    pub fn with_damage(self, damage: usize) -> Self {
+        Self::new(self.name, self.weapon_type, self.range, damage, self.crit_chance, self.price, self.effects, self.level)
+    }
+
+    pub fn with_crit_chance(self, crit_chance : f64) -> Self {
+        Self::new(self.name, self.weapon_type, self.range, self.damage, crit_chance, self.price, self.effects, self.level)
+    }
+
+    pub fn with_price(self, price : usize) -> Self {
+        Self::new(self.name, self.weapon_type, self.range, self.damage, self.crit_chance, price, self.effects, self.level)
+    }
+
+    pub fn with_level(self, level : usize) -> Self {
+        Self::new(self.name, self.weapon_type, self.range, self.damage, self.crit_chance, self.price, self.effects, level)
+    }
 }
 
 //methodes
@@ -78,6 +114,7 @@ impl Weapon {
         crit_chance: f64,
         price: usize,
         effects: Vec<Effect>, 
+        level: usize,
     ) -> Self {
         Self {
             name,
@@ -89,6 +126,7 @@ impl Weapon {
             crit_chance,
             price,
             effects,
+            level,
         }
     }
 
@@ -98,10 +136,11 @@ impl Weapon {
             name: String::from("Fist"),
             weapon_type: WeaponType::Fist,
             range: 1,
-            damage: 1,
+            damage: 0,
             crit_chance: 0.1,
             price: 0,
             effects: Vec::new(),
+            level: 0,
         }
     }
 }
@@ -112,7 +151,8 @@ pub struct Armor{
     armor_type: ArmorType,
     defence: usize,
     effects: Vec<Effect>,
-    price: usize
+    price: usize,
+    level : usize,
 }
 
 //getteurs
@@ -138,13 +178,17 @@ impl Armor {
     pub fn effects(&self) -> &[Effect] {
         &self.effects
     }
+
+    pub fn level(&self) -> usize {
+        self.level
+    }
 }
 
 //methodes
 impl Armor{
-    pub fn new(name: String, armor_type: ArmorType, defence: usize, effects: Vec<Effect>, price: usize) -> Self {
+    pub fn new(name: String, armor_type: ArmorType, defence: usize, effects: Vec<Effect>, price: usize,level:usize) -> Self {
         Self {
-            name, armor_type, defence, effects, price
+            name, armor_type, defence, effects, price,level
         }
     }
 
@@ -165,6 +209,7 @@ impl Armor{
             defence: 0,
             effects: Vec::new(),
             price: 0,
+            level:0
         }
     }
 
@@ -184,8 +229,8 @@ pub struct Entity {
     y: usize,
     alive : bool,
     max_health : usize,
-    defence: usize, //défence de base, armure traitée a part
-    damage: usize, //dégats de base, arme traitée a part
+    defence: usize, //défence totale armure comprise
+    damage: usize, //dégats totaux arme comprise
     effects: Vec<Effect>,
     weapon_inventory: Vec<Weapon>,
     armor_inventory: Vec<Armor>,
@@ -341,13 +386,28 @@ impl Entity {
 
     ///remplace l'armure équipée par l'armure en argument et la range dans l'inventaire. Attention: ne retire pas l'armure en argument de l'inventaire.
     pub fn replace_armor(&mut self, armor:&Armor) {
-        match armor.armor_type() {
-            ArmorType::Helmet => {let old_armor = self.wore_armor[0].clone(); self.wore_armor[0] = armor.clone(); self.armor_inventory.push(old_armor);},
-            ArmorType::Chestplate => {let old_armor = self.wore_armor[1].clone(); self.wore_armor[1] = armor.clone() ; self.armor_inventory.push(old_armor);},
-            ArmorType::Pants => {let old_armor = self.wore_armor[2].clone(); self.wore_armor[2] = armor.clone() ; self.armor_inventory.push(old_armor);},
-            ArmorType::Boots => {let old_armor = self.wore_armor[3].clone(); self.wore_armor[3] = armor.clone() ; self.armor_inventory.push(old_armor);},
-            ArmorType::Amulet => {let old_armor = self.wore_armor[4].clone(); self.wore_armor[4] = armor.clone() ; self.armor_inventory.push(old_armor);},
-            ArmorType::Ring => {let old_armor = self.wore_armor[5].clone(); self.wore_armor[5] = armor.clone() ; self.armor_inventory.push(old_armor);},
+        if armor.level() <= self.level() {
+            for i in &armor.effects{
+                self.add_effect(i);
+            };
+            match armor.armor_type() {
+                ArmorType::Helmet => {let old_armor = self.wore_armor[0].clone(); self.wore_armor[0] = armor.clone();self.set_defence(self.defence()-old_armor.defence()+armor.defence()); self.armor_inventory.push(old_armor);},
+                ArmorType::Chestplate => {let old_armor = self.wore_armor[1].clone(); self.wore_armor[1] = armor.clone() ;self.set_defence(self.defence()-old_armor.defence()+armor.defence()); self.armor_inventory.push(old_armor);},
+                ArmorType::Pants => {let old_armor = self.wore_armor[2].clone(); self.wore_armor[2] = armor.clone() ;self.set_defence(self.defence()-old_armor.defence()+armor.defence()); self.armor_inventory.push(old_armor);},
+                ArmorType::Boots => {let old_armor = self.wore_armor[3].clone(); self.wore_armor[3] = armor.clone() ;self.set_defence(self.defence()-old_armor.defence()+armor.defence()); self.armor_inventory.push(old_armor);},
+                ArmorType::Amulet => {let old_armor = self.wore_armor[4].clone(); self.wore_armor[4] = armor.clone() ;self.set_defence(self.defence()-old_armor.defence()+armor.defence()); self.armor_inventory.push(old_armor);},
+                ArmorType::Ring => {let old_armor = self.wore_armor[5].clone(); self.wore_armor[5] = armor.clone() ;self.set_defence(self.defence()-old_armor.defence()+armor.defence()); self.armor_inventory.push(old_armor);},
+            }
+        }
+    }
+
+    ///remplace l'arme équipée par l'arme en argument et la range dans l'inventaire. Attention: ne retire pas l'arme en argument de l'inventaire.
+    pub fn replace_weapon(&mut self, weapon:&Weapon) {
+        if weapon.level() <= self.level() {
+            let old_weapon = self.held_weapon.clone();
+            self.set_damage(self.damage()-old_weapon.damage()+weapon.damage());
+            self.held_weapon = weapon.clone();
+            self.weapon_inventory.push(old_weapon);
         }
     }
 
@@ -395,7 +455,7 @@ impl Entity {
             name: name,
             level: level,
             xp: 0usize,
-            xp_max: {let mut a = 10usize; for i in 1..level {a = a*15/10;}; a},
+            xp_max: {let mut a = 10usize; for _ in 1..level {a = a*15/10;}; a},
             is_friendly: is_friendly,
             is_coward: is_coward,
         }
@@ -407,7 +467,7 @@ impl Entity {
             let _ = map.set_tile(self.x(),self.y(),*self.on_tile());
             self.y = self.y() - 1 ;
             self.on_tile = map.tile_at(self.x(),self.y()).unwrap() ;
-            let _ = map.set_tile(self.x(),self.y(),Tile::Entity) ;
+            let _ = map.set_tile(self.x(),self.y(),Tile::_Entity) ;
         } ;
     }
     ///bouge l'entité d'une case vers le bas si possible et modifie la carte en conséquence.
@@ -416,7 +476,7 @@ impl Entity {
             let _ = map.set_tile(self.x(),self.y(),*self.on_tile());
             self.y = self.y() + 1 ;
             self.on_tile = map.tile_at(self.x(),self.y()).unwrap() ;
-            let _ = map.set_tile(self.x(),self.y(),Tile::Entity) ;
+            let _ = map.set_tile(self.x(),self.y(),Tile::_Entity) ;
         } ;
     }
     ///bouge l'entité d'une case vers la droite si possible et modifie la carte en conséquence.
@@ -425,7 +485,7 @@ impl Entity {
             let _ = map.set_tile(self.x(),self.y(),*self.on_tile());
             self.x = self.x() + 1 ;
             self.on_tile = map.tile_at(self.x(),self.y()).unwrap() ;
-            let _ = map.set_tile(self.x(),self.y(),Tile::Entity) ;
+            let _ = map.set_tile(self.x(),self.y(),Tile::_Entity) ;
         } ;
     }
     ///bouge l'entité d'une case vers la gauche si possible et modifie la carte en conséquence.
@@ -434,7 +494,7 @@ impl Entity {
             let _ = map.set_tile(self.x(),self.y(),*self.on_tile());
             self.x = self.x() - 1 ;
             self.on_tile = map.tile_at(self.x(),self.y()).unwrap() ;
-            let _ = map.set_tile(self.x(),self.y(),Tile::Entity) ;
+            let _ = map.set_tile(self.x(),self.y(),Tile::_Entity) ;
         } ;
     }
 
@@ -484,12 +544,12 @@ impl Entity {
 
     ///rends de la vie à une entité, dans la mesure de max_life
     pub fn heal(&mut self, hp: usize) {
-        self.health = std::cmp::max( self.max_health() , self.health() + hp) ;
+        self.health = std::cmp::min( self.max_health() , self.health() + hp) ;
     }
 }
 
 #[cfg(test)]
-mod tests {
+mod tests_entity {
     use super::*;
 
     #[test]
@@ -507,7 +567,7 @@ mod tests {
         );
 
         player.attack(&mut enemy);
-        assert_eq!(enemy.health(), 17);
+        assert_eq!(enemy.health(), 18);
         enemy.heal(3);
         assert_eq!(enemy.health(),20);
     }
@@ -532,7 +592,7 @@ mod tests {
             String::from("Joueur"),1,true, false
         );
 
-        let good_helm = Armor::new(String::from("good_helm"), ArmorType::Helmet, 10, Vec::new(), 20);
+        let good_helm = Armor::new(String::from("good_helm"), ArmorType::Helmet, 10, Vec::new(), 20, 0);
 
         player.replace_armor(&good_helm);
         assert_eq!(player.helmet().defence(), good_helm.defence());
@@ -560,7 +620,7 @@ mod tests {
     #[test]
     fn test_kill () {
         let mut player = Entity::new(
-            0, 0, 100, 0, 18,
+            0, 0, 100, 0, 180,
             Class::Player, 
             String::from("Joueur"), 1, true, false
         );
@@ -574,8 +634,6 @@ mod tests {
         player.attack(&mut enemy);
         assert_eq!(enemy.alive(), false);
     }
-
-
 
 }
 
