@@ -1,5 +1,5 @@
 //choses à implémenter:
-//knockback, zone damage, failure_chance, awake, stealth, esquive
+//knockback, zone damage, failure_chance, awake, stealth, esquive, drop_rate, retravailler les effects pour les rendre utiles: temps de vie, dégats, soin etc
 
 use crate::map::Map ;
 use crate::map::Tile ;
@@ -99,6 +99,10 @@ impl Weapon {
         Self::new(self.name, self.weapon_type, self.range, self.damage, self.crit_chance, price, self.effects, self.level)
     }
 
+    pub fn with_effects(self, effects: Vec<Effect>) -> Self {
+        Self::new(self.name, self.weapon_type, self.range, self.damage, self.crit_chance, self.price, effects, self.level)
+    }
+
     pub fn with_level(self, level : usize) -> Self {
         Self::new(self.name, self.weapon_type, self.range, self.damage, self.crit_chance, self.price, self.effects, level)
     }
@@ -166,7 +170,6 @@ impl Armor {
         &self.armor_type
     }
 
-
     pub fn defence(&self) -> usize {
         self.defence
     }
@@ -181,6 +184,33 @@ impl Armor {
 
     pub fn level(&self) -> usize {
         self.level
+    }
+}
+
+//with_
+impl Armor {
+    pub fn with_name(self, name: String) -> Self {
+        Self::new(name, self.armor_type, self.defence, self.effects, self.price, self.level,)
+    }
+
+    pub fn with_type(self, armor_type: ArmorType) -> Self {
+        Self::new(self.name, armor_type, self.defence, self.effects, self.price, self.level,)
+    }
+
+    pub fn with_defence(self, defence : usize) -> Self {
+        Self::new(self.name, self.armor_type, defence, self.effects, self.price, self.level,)
+    }
+
+    pub fn with_effects(self, effects : Vec<Effect>) -> Self {
+        Self::new(self.name, self.armor_type, self.defence, effects, self.price, self.level,)
+    }
+
+    pub fn with_price(self, price: usize) -> Self {
+        Self::new(self.name, self.armor_type, self.defence, self.effects, price, self.level,)
+    }
+
+    pub fn with_level(self, level : usize) -> Self {
+        Self::new(self.name, self.armor_type, self.defence, self.effects, self.price, level,)
     }
 }
 
@@ -354,7 +384,54 @@ impl Entity {
     }
 }
 
-//setteurs
+//with_ pour simplifier on considère les entités systématiqement mutables
+impl Entity{
+    pub fn with_max_health(mut self, max_health: usize) -> Self {
+        self.set_max_health(max_health);
+        self
+    }
+
+    ///crée une nouvelle entité avec max_health et le rend toute sa vie
+    pub fn with_max_health_heal(mut self, max_health: usize) -> Self {
+        self.set_max_health(max_health);
+        self
+    }
+
+    pub fn with_defence(mut self, defence : usize) -> Self {
+        self.set_defence(defence);
+        self
+    }
+
+    pub fn with_damage(mut self, damage : usize) -> Self {
+        self.set_damage(damage);
+        self
+    }
+
+    pub fn with_name(mut self, name : String) -> Self {
+        self.name = name;
+        self
+    }
+
+    ///crée l'entité avec un certain niveau de base, et une barre d'xp adaptée.
+    pub fn with_level(mut self, level : usize) -> Self {
+        self.level = level;
+        self.xp_max =  {let mut a = 10usize; for _ in 1..self.level {a = a*15/10;}; a};
+        self
+    }
+
+    pub fn with_friendlyness(mut self, is_friendly : bool) -> Self {
+        self.is_friendly = is_friendly;
+        self
+    }
+
+    pub fn with_cowardness(mut self, is_coward : bool) -> Self {
+        self.is_coward = is_coward;
+        self
+    }
+
+}
+
+//setteurs et modificateurs d'état
 impl Entity {
     pub fn set_x(&mut self, x: usize) {
         self.x = x;
@@ -382,6 +459,13 @@ impl Entity {
 
     pub fn set_held_weapon(&mut self, weapon: Weapon) {
         self.held_weapon = weapon;
+    }
+
+    ///ajoute un effect au joueur s'il ne l'a pas déjà
+    pub fn add_effect(&mut self, e: &Effect) {
+        if self.effects.contains(e) {} else {
+            self.effects.push(*e) ;
+        } ;
     }
 
     ///remplace l'armure équipée par l'armure en argument et la range dans l'inventaire. Attention: ne retire pas l'armure en argument de l'inventaire.
@@ -415,6 +499,7 @@ impl Entity {
     pub fn level_up(&mut self) {
         self.level = self.level() + 1;
         self.max_health = (self.max_health + 1)*(100 + 100/(1 + self.level/2))/100;
+        self.health = self.max_health;
         self.defence = (self.defence + 1)*(100 + 100/(1 + self.level/2))/100;
         self.damage = (self.damage + 1)*(100 + 100/(1 + self.level/2))/100;
         self.xp = 0;
@@ -461,6 +546,58 @@ impl Entity {
         }
     }
 
+    ///crée un enemi tout nul de position x et y et de classe Class
+    fn new_enemy(x:usize, y: usize, class:Class) -> Self {
+        Self {
+            x: x,
+            y: y,
+            alive: true,
+            max_health : 20,
+            defence: 0,
+            damage: 0,
+            effects: Vec::new(),
+            weapon_inventory: Vec::new(),
+            armor_inventory: Vec::new(),
+            held_weapon: Weapon::new_fist(),
+            wore_armor: Armor::naked_set(),
+            health: 20,
+            class: class,
+            on_tile : Tile::RoomFloor,
+            name: String::from("ennemi sans nom"),
+            level: 1,
+            xp: 0usize,
+            xp_max: 10usize,
+            is_friendly: false,
+            is_coward: true,
+        }
+    }
+
+    //crée le joueur comme au commencement à la position x, y et au nom name
+    fn new_player(x:usize,y:usize,name:String) -> Self {
+        Self {
+            x: x,
+            y: y,
+            alive: true,
+            max_health : 20,
+            defence: 5,
+            damage: 5,
+            effects: Vec::new(),
+            weapon_inventory: Vec::new(),
+            armor_inventory: Vec::new(),
+            held_weapon: Weapon::new_fist(),
+            wore_armor: Armor::naked_set(),
+            health: 20,
+            class: Class::Player,
+            on_tile : Tile::RoomFloor,
+            name: name,
+            level: 1,
+            xp: 0usize,
+            xp_max: 10usize,
+            is_friendly: true,
+            is_coward: false,
+        }
+    }
+
     ///bouge l'entité d'une case vers le haut si possible et modifie la carte en conséquence.
     pub fn move_up (&mut self, map : &mut Map) {
         if map.tile_at(self.x() , self.y() - 1) == Some(Tile::RoomFloor) {
@@ -503,13 +640,6 @@ impl Entity {
         self.health = self.health().saturating_sub( damage ) ;
         if self.health() == 0 {
             self.alive = false ;
-        } ;
-    }
-
-    ///ajoute un effect au joueur s'il ne l'a pas déjà
-    pub fn add_effect(&mut self, e: &Effect) {
-        if self.effects.contains(e) {} else {
-            self.effects.push(*e) ;
         } ;
     }
 
