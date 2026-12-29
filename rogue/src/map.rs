@@ -1,5 +1,6 @@
 use rand::seq::IndexedRandom;
 use crate::dungeon::{LevelConfig};
+use crate::entity::Entity;
 
 /*
 =================================
@@ -21,8 +22,8 @@ pub enum Tile {
     RoomFloor,
     Corridor,
     Door,
-    _StairCase,
-    _Entity,
+    StairCase,
+    Entity,
 }
 
 impl Tile {
@@ -36,9 +37,20 @@ impl Tile {
             Tile::RoomFloor => '.',
             Tile::Corridor => '#',
             Tile::Door => '+',
-            Tile::_StairCase => '%',
-            Tile::_Entity => 'e',
+            Tile::StairCase => '%',
+            Tile::Entity => 'e',
         }
+    }
+
+    /// Vérifie si une tuile donnée peut être traversée ou non par une entité.
+    pub fn is_walkable(&self) -> bool {
+        matches!(
+            self,
+            Tile::RoomFloor
+                | Tile::Corridor
+                | Tile::Door
+                | Tile::StairCase
+        )
     }
 }
 
@@ -101,6 +113,13 @@ impl Map {
         }
     }
 
+    pub fn is_walkable(&self, x: usize, y: usize) -> bool {
+        match self.tile_at(x, y) {
+            Some(tile) => tile.is_walkable(),
+            None => false,
+        }
+    }
+
     /// Fonction de tracé de la carte. Parcourt les tuiles de `self.tiles` et les convertit en caractères.
     pub fn render_text(&self) -> String {
         let mut result = String::new();
@@ -113,6 +132,84 @@ impl Map {
         }
 
         result
+    }
+
+    /// Méthode permettant de sélectionner une position aléatoire dans les tuiles de sol de la carte.
+    /// * Elle parcourt l'ensemble des positions pour renvoyer un vecteur de coordonnées.
+    /// * `flat_map` attache chaque ligne à un itérateur et lui applique une closure.
+    /// * La méthode parcourt ensuite chaque élément de chaque ligne pour récupérer les tuiles `RoomFloor` avec `then_some`.
+    pub fn random_room_floor_position(&self) -> Option<(usize, usize)> {
+        let positions = self.available_floor_positions();
+
+        let mut rng = rand::rng();
+        positions.choose(&mut rng).copied()
+    }
+
+    pub fn available_floor_positions(&self) -> Vec<(usize, usize)> {
+        self.tiles
+            .iter()
+            .enumerate()
+            .flat_map(|(y, row)| {
+                row.iter().enumerate().filter_map(move |(x, tile)| {
+                    (*tile == Tile::RoomFloor).then_some((x, y))
+                })
+            })
+            .collect()
+    }
+
+    /// Méthode permettant d'affichder toutes les entités nécessaires en overlay sur la carte
+    /// # Argument
+    /// * `overlays` : `&[(usize, usize, char)])` - `Vec` contenant les données nécessaires pour afficher les tuiles en overlay :
+    /// pour chaque overlay, un tuple contenant la position sur la carte et le caractère correspondant.
+    /// # Fonctionnement
+    /// * Initialisation de l'affichage en sortie ;
+    /// * Parcours d'un itérateur sur toutes les tuiles de la carte
+    /// * Dans ce parcours, on parcourt ensuite les overlays pour vérifier s'il y en a un à une position (x, y) donnée.
+    /// * S'il y en a un, on récupère le caractère correspondant `car` avec `then_some`
+    /// * Sinon, on garde la tuile comme elle l'était aupravant avec `unwrap_or_else`.
+    pub fn render_text_with_overlay(&self, overlays: &[(usize, usize, char)]) -> String {
+        let mut result = String::new();
+
+        for (y, row) in self.tiles.iter().enumerate() {
+            for (x, tile) in row.iter().enumerate() {
+                let car = overlays.iter()
+                    .find_map(|(x_0, y_0, car)| {
+                        (*x_0 == x && *y_0 == y).then_some(*car)
+                    })
+                    .unwrap_or_else(|| tile.to_char());
+
+                result.push(car);
+            }
+
+            result.push('\n');
+        }
+
+        result
+    }
+
+    /// Méthode qui prend en entrée des coordonnées et des déplacements.
+    /// * Renvoie un `Option<(usize, usize)>` qui contient les coordonnées d'arrivée si le déplacement a pu être effectué.
+    pub fn step(&self, x: usize, y:usize, dx: isize, dy: isize) -> Option<(usize, usize)> {
+
+        if dx.abs() > 1 || dy.abs() > 1 {
+            return None;
+        }
+
+        let next_x = x.checked_add_signed(dx)?;
+        let next_y = y.checked_add_signed(dy)?;
+
+        if !self.is_walkable(next_x, next_y) {
+            return None;
+        }
+
+        // On empêche le déplacement en diagonale s'il y a un mur sur le chemin
+        if dx != 0 && dy != 0 {
+            if !self.is_walkable(next_x, y) || !self.is_walkable(x, next_y) {
+                return None;
+            }
+        }
+
+        Some((next_x, next_y))
     }
 
 }
@@ -773,7 +870,7 @@ mod tests {
         assert_eq!(Tile::RoomFloor.to_char(), '.');
         assert_eq!(Tile::Corridor.to_char(), '#');
         assert_eq!(Tile::Door.to_char(), '+');
-        assert_eq!(Tile::_StairCase.to_char(), '%');
+        assert_eq!(Tile::StairCase.to_char(), '%');
     }
 
     #[test]
@@ -1068,4 +1165,96 @@ mod tests {
         // Le sol de la salle est également préservé.
         assert_eq!(map.tile_at(3, 3), Some(Tile::RoomFloor));
     }
+
+    #[test]
+    fn test_tile_walkability() {
+        assert!(!Tile::Rock.is_walkable());
+        assert!(!Tile::HorizontalWall.is_walkable());
+        assert!(!Tile::VerticalWall.is_walkable());
+
+        assert!(Tile::RoomFloor.is_walkable());
+        assert!(Tile::Corridor.is_walkable());
+        assert!(Tile::Door.is_walkable());
+        assert!(Tile::StairCase.is_walkable());
+    }
+
+    #[test]
+    fn test_map_walkability() {
+        let mut map = Map::new(5, 5);
+
+        map.set_tile(1, 1, Tile::RoomFloor);
+        map.set_tile(2, 1, Tile::Corridor);
+        map.set_tile(3, 1, Tile::HorizontalWall);
+
+        assert!(map.is_walkable(1, 1));
+        assert!(map.is_walkable(2, 1));
+        assert!(!map.is_walkable(3, 1));
+
+        assert!(!map.is_walkable(10, 10));
+    }
+
+    #[test]
+    fn test_render_text_with_overlay() {
+        let mut map = Map::new(3, 2);
+        map.set_tile(1, 1, Tile::RoomFloor);
+
+        let overlays = [(1, 1, '@')];
+
+        let result = map.render_text_with_overlay(&overlays);
+
+        assert_eq!(result, "   \n @ \n");
+
+        // Le terrain n'a pas été modifié.
+        assert_eq!(map.tile_at(1, 1), Some(Tile::RoomFloor));
+    }
+
+    #[test]
+    fn test_step() {
+        let mut map = Map::new(5, 5);
+
+        map.set_tile(1, 1, Tile::RoomFloor);
+        map.set_tile(2, 1, Tile::Corridor);
+        map.set_tile(2, 2, Tile::RoomFloor);
+        map.set_tile(1, 2, Tile::RoomFloor);
+
+        // Déplacement horizontal autorisé.
+        assert_eq!(
+            map.step(1, 1, 1, 0),
+            Some((2, 1))
+        );
+
+        // Déplacement dans un Rock interdit.
+        assert_eq!(
+            map.step(1, 1, -1, 0),
+            None
+        );
+
+        // Déplacement en diagonale autorisé.
+        assert_eq!(
+            map.step(1, 1, 1, 1),
+            Some((2, 2))
+        );
+
+        // Débordement à gauche interdit.
+        assert_eq!(
+            map.step(0, 0, -1, 0),
+            None
+        );
+    }
+
+    #[test]
+    fn test_diagonal_collision() {
+        let mut map = Map::new(5, 5);
+
+        map.set_tile(1, 1, Tile::RoomFloor);
+        map.set_tile(2, 2, Tile::RoomFloor);
+        map.set_tile(2, 1, Tile::VerticalWall);
+        map.set_tile(1, 2, Tile::RoomFloor);
+
+        assert_eq!(
+            map.step(1, 1, 1, 1),
+            None
+        );
+    }
+    
 }

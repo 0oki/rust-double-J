@@ -1,13 +1,15 @@
+use rand::seq::IndexedRandom;
 use ratatui::Frame;
-use ratatui::widgets::{Block, Paragraph, List, ListItem, ListState};
+use ratatui::widgets::{Block, Paragraph, List, ListItem, ListState, Tabs};
 use ratatui::style::{Color, Style};
 use ratatui::DefaultTerminal;
 use ratatui::crossterm::event::{self, KeyCode};
 use ratatui::layout::{Constraint, Layout};
-use crate::map::{generate_map};
+use ratatui::text::{Line, Span};
+use crate::map::{generate_map, Tile};
 use crate::dungeon::{DungeonLevel, LevelConfig};
 use crate::app_state::{Screen, PauseMenuState, PauseTab, MainMenuState};
-use ratatui::widgets::Tabs;
+use crate::entity::{Entity, Class};
 
 pub struct App {
     exit: bool,
@@ -15,6 +17,7 @@ pub struct App {
     screen: Screen,
     pause_menu: PauseMenuState,
     main_menu: MainMenuState,
+    player: Entity,
     //game: Option<Game>,
 }
 
@@ -33,21 +36,57 @@ impl App {
     pub fn new() -> Self {
 
         let level = LevelConfig{
-            sector_width: 12, 
-            sector_height: 8,
-            min_cols: 3,
-            max_cols: 4,
-            min_rows: 2,
-            max_rows: 3,
+            sector_width: 10, 
+            sector_height: 6,
+            min_cols: 2,
+            max_cols: 3,
+            min_rows: 1,
+            max_rows: 2,
             extra_count: 3,
         };
 
         let map = generate_map(&level);
 
-        let dungeon = DungeonLevel{
+        let (player_x, player_y) = map.random_room_floor_position().expect("Pas de salle sur la carte.");
+
+        let player = Entity::new(
+            player_x,
+            player_y,
+            20, // Santé maximale
+            0,  // Défense
+            1,  // Dégâts
+            Class::Player,
+            String::from("Héros"),
+            1,  // Niveau
+            true,
+            false,
+        );
+
+        let mut dungeon = DungeonLevel{
             floor: 0,
             map: map,
+            entities: Vec::new(),
         };
+
+        // Entité test
+        let mut rng = rand::rng();
+        let available: Vec<(usize, usize)> = dungeon.map.available_floor_positions()
+            .into_iter().filter(|&(x, y)| (x, y) != player.position() && dungeon.entity_at(x, y).is_none())
+            .collect();
+        let indices: Vec<usize> = (0..available.len()).collect();
+        let choice: Vec<usize> = indices.sample(&mut rng, 2).copied().collect();
+
+        for i in &choice {
+            let (x, y) = available[*i];
+
+            let entity = match i {
+                value if *value == choice[0] => Entity::new(x, y, 10, 0, 1, Class::Cockroach, "El Cock".to_string(), 1, false, true),
+                value if *value == choice[1] => Entity::new(x, y, 10, 0, 1, Class::MarieChristine, "Marie".to_string(), 1, true, false),
+                _ => Entity::test(x, y),
+            };
+
+            dungeon.entities.push(entity);
+        }
 
         Self {
             screen: Screen::MainMenu,
@@ -55,6 +94,7 @@ impl App {
             main_menu: MainMenuState::new(),
             exit: false,
             current_level: dungeon,
+            player: player,
         }
 
     }
@@ -188,14 +228,14 @@ impl App {
         match code {
             KeyCode::Esc => self.screen = Screen::PauseMenu,
             KeyCode::Char('x') => self.exit = true,
-            KeyCode::Char('y') => {}, // Up
-            KeyCode::Char('g') => {}, // Left
-            KeyCode::Char('h') => {}, // Down
-            KeyCode::Char('j') => {}, // Right
-            KeyCode::Char('t') => {}, // Up-Left
-            KeyCode::Char('u') => {}, // Up-Right
-            KeyCode::Char('b') => {}, // Down-left
-            KeyCode::Char('n') => {}, // Down-Right
+            KeyCode::Char('y') => {self.try_move_player(0, -1);}, // Up
+            KeyCode::Char('g') => {self.try_move_player(-1, 0);}, // Left
+            KeyCode::Char('h') => {self.try_move_player(0, 1);}, // Down
+            KeyCode::Char('j') => {self.try_move_player(1, 0);}, // Right
+            KeyCode::Char('t') => {self.try_move_player(-1, -1);}, // Up-Left
+            KeyCode::Char('u') => {self.try_move_player(1, -1);}, // Up-Right
+            KeyCode::Char('b') => {self.try_move_player(-1, 1);}, // Down-left
+            KeyCode::Char('n') => {self.try_move_player(1, 1);}, // Down-Right
             KeyCode::Char(',') => {}, // Pick up an object
             KeyCode::Char('d') => {}, // Drop an object
             KeyCode::Char('e') => {}, // Eat 
@@ -241,7 +281,8 @@ impl App {
 
         frame.render_widget(Block::bordered(), header);
 
-        let paragraph = Paragraph::new(self.current_level.map.render_text())
+        
+        let paragraph = Paragraph::new(self.render_map(&self.current_level.entities))
             .block(Block::bordered().title("Map"));
         frame.render_widget(paragraph, centered_map);
 
@@ -356,6 +397,97 @@ impl App {
         ]).areas(center);
 
         frame.render_stateful_widget(list, menu_area, &mut list_state);
+    }
+
+    fn try_move_player(&mut self, dx: isize, dy: isize) -> bool {
+        let current_x = self.player.x();
+        let current_y = self.player.y();
+
+        let destination = self.current_level.map.step(
+            current_x, 
+            current_y, 
+            dx, 
+            dy
+        );
+
+        match destination {
+            Some((x, y)) => {
+
+                if let Some(entity) = self.current_level.entity_at_mut(x, y) {
+
+                    if entity.is_friendly() {
+                        return false;
+                    }
+
+                    self.player.attack(entity);
+                    self.current_level.entities.retain(|entity| entity.alive());
+                    return true
+
+                }
+
+                self.player.set_x(x); 
+                self.player.set_y(y);
+                true
+            }
+            None => false,
+        }
+
+    }
+
+    fn render_map(&self, entities: &[Entity]) -> Vec<Line<'static>> {
+        let mut result: Vec<Line<'static>> = Vec::new();
+        let player_position = (self.player.x(), self.player.y());
+        let player_style = Style::new().fg(Color::LightGreen).bold();
+        let enemy_style = Style::new().fg(Color::Red).bold();
+        let npc_style = Style::new().fg(Color::Cyan).bold();
+        let _object_style = Style::new().fg(Color::Yellow).bold();
+        let stair_style = Style::new().fg(Color::Magenta).bold();
+
+
+        for (y, row) in self.current_level.map.tiles().iter().enumerate() {
+            let mut line: Vec<Span<'static>> = Vec::new();
+
+            for (x, tile) in row.iter().enumerate() {
+
+                let mut is_entity = false;
+
+                if (x, y) == player_position {
+                    line.push(Span::styled("@", player_style));
+                    continue;
+                }
+
+                for entity in entities {
+                    let entity_position = (entity.x(), entity.y());
+                    let style = if !entity.is_friendly() {
+                        enemy_style
+                    } else {
+                        npc_style
+                    };
+
+                    if (x, y) == entity_position {
+                        line.push(Span::styled(entity.class().glyph().to_string(), style));
+                        is_entity = true;
+                        break;
+                    }
+
+                }
+
+                if !is_entity {
+                    let style = if *tile == Tile::StairCase {
+                        stair_style
+                    } else {
+                        Style::new()
+                    };
+                    
+                    line.push(Span::styled(tile.to_char().to_string(), style));
+                }
+                    
+                } 
+            
+            result.push(Line::from(line));
+        }
+
+        result
     }
 
 }
