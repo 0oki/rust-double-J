@@ -628,7 +628,7 @@ impl Entity {
             let _ = map.set_tile(self.x(),self.y(),*self.on_tile());
             self.y = self.y() - 1 ;
             self.on_tile = map.tile_at(self.x(),self.y()).unwrap() ;
-            let _ = map.set_tile(self.x(),self.y(),Tile::_Entity) ;
+            let _ = map.set_tile(self.x(),self.y(),Tile::Entity) ;
         } ;
     }
     ///bouge l'entité d'une case vers le bas si possible et modifie la carte en conséquence.
@@ -637,7 +637,7 @@ impl Entity {
             let _ = map.set_tile(self.x(),self.y(),*self.on_tile());
             self.y = self.y() + 1 ;
             self.on_tile = map.tile_at(self.x(),self.y()).unwrap() ;
-            let _ = map.set_tile(self.x(),self.y(),Tile::_Entity) ;
+            let _ = map.set_tile(self.x(),self.y(),Tile::Entity) ;
         } ;
     }
     ///bouge l'entité d'une case vers la droite si possible et modifie la carte en conséquence.
@@ -646,7 +646,7 @@ impl Entity {
             let _ = map.set_tile(self.x(),self.y(),*self.on_tile());
             self.x = self.x() + 1 ;
             self.on_tile = map.tile_at(self.x(),self.y()).unwrap() ;
-            let _ = map.set_tile(self.x(),self.y(),Tile::_Entity) ;
+            let _ = map.set_tile(self.x(),self.y(),Tile::Entity) ;
         } ;
     }
     ///bouge l'entité d'une case vers la gauche si possible et modifie la carte en conséquence.
@@ -655,8 +655,9 @@ impl Entity {
             let _ = map.set_tile(self.x(),self.y(),*self.on_tile());
             self.x = self.x() - 1 ;
             self.on_tile = map.tile_at(self.x(),self.y()).unwrap() ;
-            let _ = map.set_tile(self.x(),self.y(),Tile::_Entity) ;
+            let _ = map.set_tile(self.x(),self.y(),Tile::Entity) ;
         } ;
+    }
     
     pub fn test(x: usize, y:usize) -> Self {
         Entity::new(x, y, 10, 0, 1, Class::DustCloud, "Test".to_string(), 1, true, true)
