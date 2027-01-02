@@ -24,6 +24,26 @@ pub enum Class {
     Player, Cockroach, Rat, DustCloud, Picheur, Straaleur, Bencheur, MarieChristine, Squeleton, Kataphile, Gardien, Maid, 
 }
 
+impl Class {
+
+    pub fn glyph(&self) -> char {
+        match self {
+            Class::Player => '@',
+            Class::Cockroach => 'c',
+            Class::Rat => 'r',
+            Class::DustCloud => 'd',
+            Class::Picheur => 'p',
+            Class::Straaleur => 's',
+            Class::Bencheur => 'b',
+            Class::MarieChristine => 'M',
+            Class::Squeleton => 'S',
+            Class::Kataphile => 'K',
+            Class::Gardien => 'G',
+            Class::Maid => 'm',
+        }
+    }
+}
+
 #[derive(Clone, PartialEq)]
 pub struct Weapon {
     name: String,
@@ -285,6 +305,10 @@ impl Entity {
 
     pub fn y(&self) -> usize {
         self.y
+    }
+
+    pub fn position(&self) -> (usize, usize) {
+        (self.x, self.y)
     }
 
     pub fn alive(&self) -> bool {
@@ -633,7 +657,47 @@ impl Entity {
             self.on_tile = map.tile_at(self.x(),self.y()).unwrap() ;
             let _ = map.set_tile(self.x(),self.y(),Tile::_Entity) ;
         } ;
+    
+    pub fn test(x: usize, y:usize) -> Self {
+        Entity::new(x, y, 10, 0, 1, Class::DustCloud, "Test".to_string(), 1, true, true)
     }
+
+    // ///bouge l'entité d'une case vers le haut si possible et modifie la carte en conséquence.
+    // pub fn move_up (&mut self, map : &mut Map) {
+    //     if map.tile_at(self.x() , self.y() - 1) == Some(Tile::RoomFloor) {
+    //         let _ = map.set_tile(self.x(),self.y(),*self.on_tile());
+    //         self.y = self.y() - 1 ;
+    //         self.on_tile = map.tile_at(self.x(),self.y()).unwrap() ;
+    //         let _ = map.set_tile(self.x(),self.y(),Tile::Entity) ;
+    //     } ;
+    // }
+    // ///bouge l'entité d'une case vers le bas si possible et modifie la carte en conséquence.
+    // pub fn move_down (&mut self, map : &mut Map) {
+    //     if map.tile_at(self.x() , self.y() + 1) == Some(Tile::RoomFloor) {
+    //         let _ = map.set_tile(self.x(),self.y(),*self.on_tile());
+    //         self.y = self.y() + 1 ;
+    //         self.on_tile = map.tile_at(self.x(),self.y()).unwrap() ;
+    //         let _ = map.set_tile(self.x(),self.y(),Tile::Entity) ;
+    //     } ;
+    // }
+    // ///bouge l'entité d'une case vers la droite si possible et modifie la carte en conséquence.
+    // pub fn move_right (&mut self, map : &mut Map) {
+    //     if map.tile_at(self.x() + 1, self.y()) == Some(Tile::RoomFloor) {
+    //         let _ = map.set_tile(self.x(),self.y(),*self.on_tile());
+    //         self.x = self.x() + 1 ;
+    //         self.on_tile = map.tile_at(self.x(),self.y()).unwrap() ;
+    //         let _ = map.set_tile(self.x(),self.y(),Tile::Entity) ;
+    //     } ;
+    // }
+    // ///bouge l'entité d'une case vers la gauche si possible et modifie la carte en conséquence.
+    // pub fn move_left (&mut self, map : &mut Map) {
+    //     if map.tile_at(self.x() - 1  , self.y() ) == Some(Tile::RoomFloor) {
+    //         let _ = map.set_tile(self.x(),self.y(),*self.on_tile());
+    //         self.x = self.x() - 1 ;
+    //         self.on_tile = map.tile_at(self.x(),self.y()).unwrap() ;
+    //         let _ = map.set_tile(self.x(),self.y(),Tile::Entity) ;
+    //     } ;
+    // }
 
     ///retire les points de vie en argument à l'entité, la tue si besoin
     pub fn take_damage (&mut self, damage: usize) {

@@ -1,4 +1,5 @@
 use crate::map::Map;
+use crate::entity::Entity;
 /// Structure définissant tous les paramètres pour un niveau donné du donjon.
 pub struct LevelConfig {
     // Taille des secteurs
@@ -35,7 +36,21 @@ pub struct LevelConfig {
 pub struct DungeonLevel {
     pub floor: usize,
     pub map: Map,
+    pub entities: Vec<Entity>,
     // monsters: Vec<Class>,
     // items: Vec<>,
     // npcs: Vec<Class>,
+}
+
+impl DungeonLevel {
+
+    pub fn entity_at(&self, x: usize, y: usize) -> Option<&Entity> {
+        self.entities.iter().find(|entity| (entity.x(), entity.y()) == (x, y))
+    }
+
+    pub fn entity_at_mut(&mut self, x: usize, y: usize) -> Option<&mut Entity> {
+        self.entities.iter_mut().find(|entity| (entity.x(), entity.y()) == (x, y))
+    }
+
+    
 }
